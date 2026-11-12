@@ -1,0 +1,7 @@
+[project]
+name = "kho-anh-lan"
+version = "0.1.0"
+description = "Kho ảnh chậu lan và kho chậu"
+requires-python = ">=3.11"
+# Dependencies live in requirements.txt (runtime) and requirements-dev.txt (tests); this file is project metadata only.
+# Tests: python -m unittest      Run: python -m app.main (see README.md)

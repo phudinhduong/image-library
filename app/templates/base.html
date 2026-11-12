@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Kho ảnh chậu lan{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+{% set path = request.url.path %}
+<header class="site">
+  <div class="site-in">
+    <a class="brand" href="/" aria-label="Kho ảnh chậu lan, về trang tra cứu">
+      <span class="mark" aria-hidden="true">K</span><span class="brand-text">Kho ảnh <span class="long">chậu lan</span></span>
+    </a>
+    <nav aria-label="Chức năng">
+      <a href="/" {% if path == '/' or path.startswith('/p/') %}aria-current="page"{% endif %}>Tra cứu</a>
+      <a href="/them" {% if path.startswith('/them') %}aria-current="page"{% endif %}>Thêm<span class="long"> mẫu</span></a>
+      <a href="/danh-muc" {% if path.startswith('/danh-muc') %}aria-current="page"{% endif %}>Danh mục</a>
+      <a href="/he-thong" {% if path.startswith('/he-thong') or path.startswith('/huong-dan') %}aria-current="page"{% endif %}>Hệ thống</a>
+    </nav>
+  </div>
+</header>
+
+{% block body %}{% endblock %}
+
+{% set foot = footer() %}
+<footer class="site-foot">
+  <div class="foot-in">
+    <span class="chip {{ foot.backup_state }}">{{ foot.backup_text }}</span>
+    {% if foot.count is not none %}<span class="muted">{{ foot.count }} mẫu</span>{% endif %}
+    <span class="spacer"></span>
+    <a href="/huong-dan">Hướng dẫn</a>
+    <a href="/he-thong">Hệ thống</a>
+  </div>
+</footer>
+<script src="/static/app.js" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

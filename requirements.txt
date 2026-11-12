@@ -1,0 +1,8 @@
+# Runtime dependencies. Install with:  .venv\Scripts\pip install -r requirements.txt
+Pillow>=10.1          # image pipeline (scalable default font needs 10.1)
+pillow-heif           # HEIC from iPhones
+fastapi
+uvicorn
+jinja2
+python-multipart      # form and photo uploads
+markdown              # the in-app guide page

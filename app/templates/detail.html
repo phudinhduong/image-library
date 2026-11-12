@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ p.code }} · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<div class="crumb"><a class="back" href="/" onclick="if (history.length > 1) { history.back(); return false; }">← Quay lại</a></div>
+<main class="detail">
+  <h1>{{ p.code }}</h1>
+  <p class="name">{{ p.name }}</p>
+  <p class="price">{{ p.price }}{% if p.wholesale %} · sỉ {{ p.wholesale }}{% endif %}</p>
+
+  <div class="actions">
+    <button type="button" data-copy="{{ p.text }}">Chép mô tả</button>
+    <a class="btn ghost" href="/p/{{ p.id }}/sua">Sửa</a>
+    {% if p.photos %}<button type="button" id="share" data-photos="{{ p.photos | join(',') }}">Gửi ảnh</button>{% endif %}
+  </div>
+  <p id="msg" role="status"></p>
+
+  {% for code in p.photos %}
+  <figure>
+    <img src="/img/{{ code }}" alt="{{ code }}">
+    <figcaption>{{ code }} · <a href="/img/{{ code }}" download="{{ code }}.jpg">Tải về</a></figcaption>
+  </figure>
+  {% else %}
+  <p class="empty">Mẫu này chưa có ảnh gửi khách.</p>
+  {% endfor %}
+
+  <table class="flowers">
+    <caption>Hoa</caption>
+    <thead><tr><th>Mã hoa</th><th>Số cây</th><th>Vòi / cây</th></tr></thead>
+    <tbody>
+      {% for f in p.flowers %}<tr><td>{{ f.token }}</td><td>{{ f.plants }}</td><td>{{ f.spikes }}</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><td>Tổng</td><td>{{ p.plants }} cây</td><td>{{ p.spikes }} vòi</td></tr></tfoot>
+  </table>
+  {% if p.note %}<p class="note">{{ p.note }}</p>{% endif %}
+</main>
+{% endblock %}

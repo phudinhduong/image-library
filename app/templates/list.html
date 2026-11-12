@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block body %}
+<header class="top">
+  <form id="search" method="get" action="/" autocomplete="off">
+    <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, mã hoa hoặc kiểu: V3, LL, leo lũa…" aria-label="Tìm kiếm" autofocus>
+    <details class="filters" {% if active_filters %}open{% endif %}>
+      <summary>Bộ lọc{% if active_filters %} ({{ active_filters }}){% endif %}</summary>
+      <div class="filter-grid">
+        <label>Kiểu trồng
+          <select name="style"><option value="">Tất cả</option>
+            {% for code, name in opts.styles %}<option value="{{ code }}" {% if f.style == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select></label>
+        <label>Mã hoa
+          <select name="flower"><option value="">Tất cả</option>
+            {% for code in opts.flowers %}<option value="{{ code }}" {% if f.flower == code %}selected{% endif %}>{{ code }}</option>{% endfor %}
+          </select></label>
+        <label>Loại chậu
+          <select name="pot"><option value="">Tất cả</option>
+            {% for code, name in opts.pot_types %}<option value="{{ code }}" {% if f.pot == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select></label>
+        <label>Giá từ (đ)
+          <input name="pmin" inputmode="numeric" value="{{ f.pmin }}" placeholder="0"></label>
+        <label>Giá đến (đ)
+          <input name="pmax" inputmode="numeric" value="{{ f.pmax }}" placeholder="không giới hạn"></label>
+        <label class="check"><input type="checkbox" name="hidden" value="1" {% if f.hidden %}checked{% endif %}> Hiện cả mẫu đã ẩn</label>
+        <a class="reset" href="/">Xóa lọc</a>
+      </div>
+    </details>
+  </form>
+</header>
+<main>
+  <div id="results">
+    <p class="count">{{ total }} mẫu</p>
+    {% if items %}
+    <ul class="grid">
+      {% for it in items %}
+      <li>
+        <a class="card{% if it.hidden %} is-hidden{% endif %}" href="/p/{{ it.id }}{% if it.hidden %}/sua{% endif %}">
+          {% if it.photo %}
+          <img src="/img/{{ it.photo }}?size=thumb" alt="{{ it.code }}" loading="lazy">
+          {% elif it.hidden %}
+          <div class="noimg">Đã ẩn<br>(bấm để sửa)</div>
+          {% else %}
+          <div class="noimg">Chưa có ảnh<br>gửi khách</div>
+          {% endif %}
+          <strong>{{ it.code }}</strong>
+          <span class="name">{{ it.name }}</span>
+          <span class="price">{{ it.price }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if more %}<a class="more" href="{{ request.url.include_query_params(page=next_page) }}">Xem thêm</a>{% endif %}
+    {% else %}
+    <p class="empty">Không có mẫu nào khớp.</p>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}

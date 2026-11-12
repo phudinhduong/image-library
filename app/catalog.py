@@ -1,0 +1,64 @@
+"""Staff-editable lookup lists (kiểu trồng, loại chậu): list with usage, add, rename, hide.
+
+A code is part of product codes and file names, so it can never be changed or deleted once created;
+a value that is no longer wanted is hidden (active = 0) and stays visible on products that already use it.
+Messages are shown to staff, so they are in Vietnamese.
+"""
+import re
+
+from app.db import transaction
+
+# kind -> (title, product column that uses it, hint)
+KINDS = {
+    "style": ("Kiểu trồng", "style", "Mã nằm trong mã sản phẩm (V3-45-LL-01), 1 đến 4 chữ hoặc số."),
+    "pot_type": ("Loại chậu", "pot_type", "Mã ngắn để nhận biết, 1 đến 4 chữ hoặc số."),
+}
+CODE = re.compile(r"[A-Z0-9]{1,4}")
+
+
+def listing(conn, kind):
+    """Rows of one list: code, name, active, used (number of products that use it)."""
+    col = KINDS[kind][1]                                    # whitelisted column name
+    return [dict(r) for r in conn.execute(
+        f"SELECT c.code, c.name, c.active, (SELECT COUNT(*) FROM product p WHERE p.{col} = c.code) AS used"
+        " FROM category c WHERE c.kind = ? ORDER BY c.sort_order, c.code", (kind,))]
+
+
+def save(conn, kind, rows, new_code="", new_name=""):
+    """rows = [(code, name, active)] for existing values. Optionally adds one new value.
+    Nothing is written when anything is wrong. Returns a list of error messages (empty = saved)."""
+    title = KINDS[kind][0]
+    known = {r["code"]: r for r in listing(conn, kind)}
+    errors, updates = [], []
+    for code, name, active in rows:
+        if code not in known:
+            continue
+        name = name.strip()
+        if not name:
+            errors.append(f"{title} {code}: tên không được để trống")
+        updates.append((code, name, bool(active)))
+    new_code, new_name = new_code.strip().upper(), new_name.strip()
+    adding = bool(new_code or new_name)
+    if adding:
+        if not CODE.fullmatch(new_code):
+            errors.append(f"Mã mới phải gồm 1 đến 4 chữ hoặc số, không dấu cách (ví dụ LL)")
+        elif new_code in known:
+            errors.append(f"Mã {new_code} đã có ({known[new_code]['name']})")
+        if not new_name:
+            errors.append("Nhập tên cho giá trị mới")
+    if kind == "style":
+        state = {code: bool(r["active"]) for code, r in known.items()}      # rows not submitted keep their state
+        state.update({c: a for c, _, a in updates})
+        if not any(state.values()) and not (adding and not errors):
+            errors.append("Phải còn ít nhất một kiểu trồng đang dùng")
+    if errors:
+        return errors
+    with transaction(conn):
+        for code, name, active in updates:
+            conn.execute("UPDATE category SET name = ?, active = ? WHERE kind = ? AND code = ?",
+                         (name, int(active), kind, code))
+        if adding:
+            nxt = conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM category WHERE kind = ?", (kind,)).fetchone()[0]
+            conn.execute("INSERT INTO category (kind, code, name, sort_order) VALUES (?,?,?,?)",
+                         (kind, new_code, new_name, nxt))
+    return []

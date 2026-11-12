@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Sửa {{ v.code }} · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<div class="crumb"><a class="back" href="{% if v.hidden %}/?hidden=1{% else %}/p/{{ v.id }}{% endif %}">← Quay lại</a></div>
+<main class="addform">
+  <h1>{{ v.code }} {% if v.hidden %}<span class="badge">Đã ẩn</span>{% endif %}</h1>
+  <p class="name">{{ v.name }}</p>
+  {% if saved %}<p class="okmsg" role="status">Đã lưu thay đổi.</p>{% endif %}
+  {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+  <div class="locked">
+    <table class="flowers">
+      <caption>Hoa (không sửa được)</caption>
+      <thead><tr><th>Mã hoa</th><th>Số cây</th><th>Vòi / cây</th></tr></thead>
+      <tbody>{% for f in v.flowers %}<tr><td>{{ f.token }}</td><td>{{ f.plants }}</td><td>{{ f.spikes }}</td></tr>{% endfor %}</tbody>
+    </table>
+    <p class="hint">Kiểu trồng, loại hoa và số cây nằm trong mã nên không sửa được. Nếu nhập sai hoặc chậu đã đổi, tạo bản mới (mã mới), mẫu cũ sẽ được ẩn.</p>
+    <a class="btn ghost" href="/them?from={{ v.id }}">Tạo bản mới từ mẫu này</a>
+  </div>
+
+  <form method="post" action="/p/{{ v.id }}/sua" enctype="multipart/form-data">
+    <label>Loại chậu
+      <select name="pot_type">
+        <option value="">Chưa rõ</option>
+        {% for code, name in opts.pot_types %}<option value="{{ code }}" {% if f.pot == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        {% if f.pot and f.pot not in (opts.pot_types | map(attribute=0) | list) %}<option value="{{ f.pot }}" selected>{{ v.pot_name or f.pot }} (không còn dùng)</option>{% endif %}
+      </select>
+    </label>
+    <div class="two">
+      <label><span>Giá lẻ (đ) <span class="opt">tùy chọn</span></span>
+        <input name="retail_price" value="{{ f.retail }}" inputmode="numeric"></label>
+      <label><span>Giá sỉ (đ) <span class="opt">tùy chọn</span></span>
+        <input name="wholesale_price" value="{{ f.wholesale }}" inputmode="numeric"></label>
+    </div>
+    <label><span>Ghi chú <span class="opt">tùy chọn</span></span>
+      <textarea name="note" rows="2">{{ f.note }}</textarea></label>
+    <label class="check"><input type="checkbox" name="hide" value="1" {% if f.hide %}checked{% endif %}> Ẩn khỏi tra cứu (mã vẫn được giữ, không dùng lại)</label>
+
+    <fieldset>
+      <legend>Ảnh hiện có ({{ v.photos | length }})</legend>
+      {% if v.photos %}
+      <ul class="photos-edit">
+        {% for ph in v.photos %}
+        <li>
+          <input type="hidden" name="photo_id" value="{{ ph.id }}">
+          <img src="/p/{{ v.id }}/sua/img/{{ ph.code }}" alt="{{ ph.code }}" loading="lazy">
+          <div>
+            <strong>{{ ph.code }}</strong>
+            {% if ph.old_filename %}<span class="hint">{{ ph.old_filename }}</span>{% endif %}
+            <label class="check"><input type="radio" name="main" value="{{ ph.id }}" {% if ph.no == 1 %}checked{% endif %}> Ảnh chính</label>
+            <label class="check"><input type="checkbox" name="internal" value="{{ ph.id }}" {% if ph.internal %}checked{% endif %}> Chỉ nội bộ</label>
+            <label class="posrow">Vị trí mã
+              <select name="position_existing">{% for val, label in POSITIONS %}<option value="{{ val }}" {% if ph.position == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            </label>
+            <label class="check del"><input type="checkbox" name="delete" value="{{ ph.id }}"> Xóa ảnh</label>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="hint">Ảnh bị xóa được chuyển vào thư mục <code>photos/_trash</code>, không mất hẳn.</p>
+      {% else %}
+      <p class="hint">Mẫu này chưa có ảnh.</p>
+      {% endif %}
+    </fieldset>
+
+    <fieldset>
+      <legend>Thêm ảnh mới</legend>
+      <p class="hint">Ảnh có thiệp hoặc tên khách: tick <strong>Chỉ nội bộ</strong>. Ảnh mới được thêm vào sau các ảnh hiện có.</p>
+      <input type="file" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-internal-name="new_internal" data-position-name="new_position" data-default-position="{{ default_position }}">
+      <ul id="previews" class="previews"></ul>
+    </fieldset>
+
+    <button type="submit" class="primary">Lưu thay đổi</button>
+  </form>
+</main>
+{% endblock %}
+{% block scripts %}<script src="/static/add.js" defer></script>{% endblock %}

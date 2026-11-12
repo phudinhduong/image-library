@@ -1,0 +1,124 @@
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app import db, entry
+from app.main import create_app
+
+
+def jpeg(color, size=(600, 800)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, color).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+class Parse(unittest.TestCase):
+    def test_flowers(self):
+        self.assertEqual(entry.parse_flowers(["v3", "", "V3", "a33"], ["1", "1", "1", "2"], ["2", "", "3", "4"]),
+                         ([("V3", 1, 5), ("A33", 2, 4)], []))                 # merged, blank row skipped, upper-cased
+        for codes, spikes, plants in ((["V-3"], ["1"], ["1"]), (["V3"], ["3"], ["1"]), (["V3"], ["1"], ["0"]),
+                                      (["V3"], ["1"], ["x"]), (["V3"], ["1"], [""]), ([""], ["1"], [""])):
+            flowers, errors = entry.parse_flowers(codes, spikes, plants)
+            self.assertTrue(errors and not flowers, (codes, spikes, plants))
+
+    def test_prices(self):
+        self.assertEqual(entry.parse_int("1.500.000", "x"), (1500000, None))
+        self.assertEqual(entry.parse_int(" ", "x"), (None, None))
+        self.assertIsNotNone(entry.parse_int("-5", "Giá lẻ")[1])
+        self.assertIsNotNone(entry.parse_int("abc", "Giá lẻ")[1])
+
+
+class AddScreen(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)               # registered first: runs after the connections are closed
+        root = Path(self.tmp.name)
+        self.db_path, self.photos = root / "kho.db", root / "photos"
+        self.client = TestClient(create_app(self.db_path, self.photos))
+        self.conn = db.connect(self.db_path)
+        self.addCleanup(self.conn.close)
+
+    def count(self, table="product"):
+        return self.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+    def post(self, files=(), **over):
+        data = {"style": "LL", "pot_type": "GS", "flower_code": ["v3"], "flower_spikes": ["1"], "flower_plants": ["3"],
+                "retail_price": "1.500.000", "wholesale_price": "", "note": "chậu sóng"}
+        data.update(over)
+        return self.client.post("/them", data=data, files=[("photos", f) for f in files], follow_redirects=False)
+
+    def test_form_page(self):
+        r = self.client.get("/them")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Leo lũa", r.text)
+        self.assertIn('name="flower_code"', r.text)
+        self.assertIn('enctype="multipart/form-data"', r.text)
+
+    def test_preview_does_not_consume_the_counter(self):
+        q = {"style": "LL", "flower_code": ["v3"], "flower_spikes": ["1"], "flower_plants": ["3"]}
+        for _ in range(2):
+            self.assertEqual(self.client.get("/them/ma", params=q).json(), {"code": "V3-9-LL-01"})
+        self.assertEqual(self.count("group_counter"), 0)
+        self.post()
+        self.assertEqual(self.client.get("/them/ma", params=q).json(), {"code": "V3-9-LL-02"})
+        self.assertIn("error", self.client.get("/them/ma", params={**q, "style": ""}).json())
+        self.assertIn("error", self.client.get("/them/ma", params={**q, "flower_plants": ["0"]}).json())
+
+    def test_save_with_photos_main_and_internal(self):
+        a, b = ("a.jpg", jpeg("red"), "image/jpeg"), ("b.jpg", jpeg("blue"), "image/jpeg")
+        r = self.post(files=[a, b], main="1", internal=["0"])                  # b is main, a is internal-only
+        self.assertEqual(r.status_code, 303)
+        row = self.conn.execute("SELECT id, code, style, pot_type, retail_price, note FROM product").fetchone()
+        self.assertEqual(r.headers["location"], f"/p/{row['id']}")
+        self.assertEqual(tuple(row)[1:], ("V3-9-LL-01", "LL", "GS", 1500000, "chậu sóng"))
+        photos = {p["photo_code"]: p for p in self.conn.execute("SELECT * FROM photo")}
+        self.assertEqual(set(photos), {"V3-9-LL-01_1", "V3-9-LL-01_2"})
+        self.assertEqual(photos["V3-9-LL-01_1"]["old_filename"], "b.jpg")      # chosen main photo became _1
+        self.assertIsNone(photos["V3-9-LL-01_1"]["shareable"])                  # collection default
+        self.assertEqual((photos["V3-9-LL-01_2"]["shareable"], photos["V3-9-LL-01_2"]["postable"]), (0, 0))
+        for p in photos.values():
+            self.assertTrue((self.photos / p["stamped_path"]).is_file())
+        page = self.client.get(f"/p/{row['id']}").text                          # staff view hides the internal one
+        self.assertIn("/img/V3-9-LL-01_1", page)
+        self.assertNotIn("/img/V3-9-LL-01_2", page)
+
+    def test_save_without_photos_and_merged_flower_lines(self):
+        r = self.post(flower_code=["v3", "V3", "a33"], flower_spikes=["1", "1", "2"], flower_plants=["2", "3", "4"])
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(self.conn.execute("SELECT code FROM product").fetchone()[0], "MIX-39-LL-01")   # (5 + 8) * 3
+        self.assertEqual([tuple(x) for x in self.conn.execute("SELECT flower_code, spikes, plants FROM product_flower ORDER BY position")],
+                         [("V3", 1, 5), ("A33", 2, 4)])
+        self.assertEqual(self.count("photo"), 0)
+
+    def test_validation_errors_create_nothing_and_keep_input(self):
+        r = self.post(style="", flower_code=["V-3"], flower_plants=["3"], retail_price="abc")
+        self.assertEqual(r.status_code, 422)
+        for msg in ("Chọn kiểu trồng", "mã hoa chỉ gồm chữ và số", "Giá lẻ phải là số"):
+            self.assertIn(msg, r.text)
+        self.assertIn("chậu sóng", r.text)                                              # the note is kept in the form
+        self.assertEqual(self.count(), 0)
+        self.assertEqual(self.count("group_counter"), 0)
+
+    def test_bad_uploads_create_nothing(self):
+        for f, msg in ((("x.jpg", b"not an image", "image/jpeg"), "bị hỏng"),
+                       (("x.exe", b"MZ", "application/octet-stream"), "chỉ nhận")):
+            r = self.post(files=[("a.jpg", jpeg("red"), "image/jpeg"), f])
+            self.assertEqual(r.status_code, 422)
+            self.assertIn(msg, r.text)
+            self.assertEqual((self.count(), self.count("photo")), (0, 0))              # the good photo is not stored either
+
+    def test_tampered_style_is_rejected(self):
+        r = self.post(style="ZZ")
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(self.count(), 0)
+
+    def test_list_links_to_form(self):
+        self.assertIn('href="/them"', self.client.get("/").text)
+
+
+if __name__ == "__main__":
+    unittest.main()

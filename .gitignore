@@ -1,0 +1,8 @@
+# customer photos and price data never go into git
+data/
+photos/
+samples/
+__pycache__/
+*.pyc
+.venv/
+logs/

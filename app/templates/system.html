@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Hệ thống · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<main class="page">
+  <h1>Hệ thống</h1>
+
+  <section class="panel">
+    <h2>Địa chỉ cho nhân viên</h2>
+    <p class="bigaddr">{{ s.address }}</p>
+    <div class="actions"><button type="button" data-copy="{{ s.address }}">Chép địa chỉ</button></div>
+    <p id="msg" role="status"></p>
+    <p class="hint">Nhân viên nối cùng wifi cửa hàng rồi mở địa chỉ này. Hướng dẫn dùng nằm ở mục <a href="/huong-dan">Hướng dẫn</a>.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Sao lưu</h2>
+    <p><span class="chip {{ s.backup_state }}">{{ s.backup_text }}</span></p>
+    {% if s.backups %}
+    <table class="cat">
+      <thead><tr><th>Ngày</th><th>File</th><th>Dung lượng</th></tr></thead>
+      <tbody>{% for day, name, size in s.backups %}<tr><td>{{ day }}</td><td>{{ name }}</td><td>{{ size }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+    <p class="hint">Mỗi đêm 23:00 máy tự chép cơ sở dữ liệu vào <code>data\backups</code> (giữ 14 bản). Nhớ để Google Drive đồng bộ thư mục này và thư mục <code>photos</code>.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Dữ liệu</h2>
+    <dl class="facts">
+      <dt>Mẫu đang hiện</dt><dd>{{ s.counts.products }}</dd>
+      <dt>Mẫu đã ẩn</dt><dd>{{ s.counts.hidden }}</dd>
+      <dt>Ảnh</dt><dd>{{ s.counts.photos }} (chỉ nội bộ: {{ s.counts.internal }})</dd>
+      <dt>Cơ sở dữ liệu</dt><dd>{{ s.db_size }}</dd>
+      <dt>Thư mục ảnh</dt><dd>{{ s.photos_size }} (thùng rác: {{ s.trash_size }})</dd>
+      <dt>Ổ đĩa còn trống</dt><dd>{{ s.free }}</dd>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <h2>Máy chủ</h2>
+    <dl class="facts">
+      <dt>Bật từ</dt><dd>{{ s.started }}</dd>
+      <dt>Phiên bản dữ liệu</dt><dd>{{ s.version }}</dd>
+      <dt>Python</dt><dd>{{ s.python }}</dd>
+    </dl>
+  </section>
+</main>
+{% endblock %}

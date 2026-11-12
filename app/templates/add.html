@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Thêm mẫu mới · Kho ảnh chậu lan{% endblock %}
+
+{% macro flower_row(code, spikes, plants) %}
+<div class="fl">
+  <input name="flower_code" list="flowerlist" value="{{ code }}" placeholder="Mã hoa (V3)" autocapitalize="characters" autocomplete="off" aria-label="Mã hoa">
+  <select name="flower_spikes" aria-label="Số vòi mỗi cây">
+    <option value="1" {% if spikes != '2' %}selected{% endif %}>1 vòi</option>
+    <option value="2" {% if spikes == '2' %}selected{% endif %}>2 vòi</option>
+  </select>
+  <input name="flower_plants" value="{{ plants }}" placeholder="Số cây" inputmode="numeric" aria-label="Số cây">
+  <button type="button" class="rm" aria-label="Xóa dòng hoa">×</button>
+</div>
+{% endmacro %}
+
+{% block body %}
+<div class="crumb"><a class="back" href="/">← Danh sách</a></div>
+<main class="addform">
+  <h1>Thêm mẫu mới</h1>
+  {% if errors %}
+  <ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  <form id="addform" method="post" action="/them" enctype="multipart/form-data">
+    {% if form.from_id %}
+    <div class="banner">
+      <strong>Tạo bản mới từ {{ form.from_code }}</strong>
+      <p class="hint">Mã mới được cấp theo hoa và số cây bên dưới; mã cũ không đổi.</p>
+      <input type="hidden" name="from_id" value="{{ form.from_id }}">
+      <label class="check"><input type="checkbox" name="hide_old" value="1" {% if form.hide_old %}checked{% endif %}> Ẩn mẫu cũ sau khi lưu</label>
+      {% if form.from_photos %}<label class="check"><input type="checkbox" name="copy_photos" value="1" {% if form.copy_photos %}checked{% endif %}> Chép {{ form.from_photos }} ảnh sang mẫu mới (chèn lại mã mới)</label>{% endif %}
+    </div>
+    {% endif %}
+    <label>Kiểu trồng
+      <select name="style" required>
+        <option value="">— Chọn —</option>
+        {% for code, name in opts.styles %}<option value="{{ code }}" {% if form.style == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </label>
+
+    <fieldset>
+      <legend>Hoa</legend>
+      <p class="hint">Loại hoa đầu tiên là hoa chính. Chậu có từ 2 mã hoa khác nhau sẽ có mã <strong>MIX</strong>.</p>
+      <div id="flowers">
+        {% for code, spikes, plants in form.flowers %}{{ flower_row(code, spikes, plants) }}{% endfor %}
+      </div>
+      <button type="button" id="addflower" class="secondary">+ Thêm loại hoa</button>
+      <datalist id="flowerlist">{% for c in opts.flowers %}<option value="{{ c }}">{% endfor %}</datalist>
+      <template id="flowerrow">{{ flower_row('', '1', '') }}</template>
+    </fieldset>
+
+    <label>Loại chậu
+      <select name="pot_type">
+        <option value="">Chưa rõ</option>
+        {% for code, name in opts.pot_types %}<option value="{{ code }}" {% if form.pot == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </label>
+
+    <div class="two">
+      <label><span>Giá lẻ (đ) <span class="opt">tùy chọn</span></span>
+        <input name="retail_price" value="{{ form.retail }}" inputmode="numeric" placeholder="1.500.000"></label>
+      <label><span>Giá sỉ (đ) <span class="opt">tùy chọn</span></span>
+        <input name="wholesale_price" value="{{ form.wholesale }}" inputmode="numeric"></label>
+    </div>
+
+    <label><span>Ghi chú <span class="opt">tùy chọn</span></span>
+      <textarea name="note" rows="2" placeholder="Ví dụ: chậu sóng 28x28">{{ form.note }}</textarea></label>
+
+    <fieldset>
+      <legend>Ảnh</legend>
+      <p class="hint">Chọn ảnh hoặc chụp trực tiếp, có thể thêm từng ảnh một. Ảnh có thiệp hoặc tên khách: tick <strong>Chỉ nội bộ</strong> để không gửi khách, không đăng.</p>
+      {% if errors and form.flowers %}<p class="hint warn">Trình duyệt không giữ lại ảnh đã chọn, hãy chọn lại ảnh.</p>{% endif %}
+      <input type="file" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-main data-position-name="position" data-default-position="{{ default_position }}">
+      <ul id="previews" class="previews"></ul>
+    </fieldset>
+
+    <p class="codebox">Mã sẽ là <strong id="codepreview">…</strong><br>
+      <span class="hint">Đã cấp mã thì không đổi được. Kiểm tra kỹ hoa, số cây và vòi trước khi lưu.</span></p>
+
+    <button type="submit" class="primary">Lưu mẫu</button>
+  </form>
+</main>
+{% endblock %}
+{% block scripts %}<script src="/static/add.js" defer></script>{% endblock %}

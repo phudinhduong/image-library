@@ -70,10 +70,21 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 | `/them` | Thêm mẫu mới (mã sẽ cấp hiện trước khi lưu, cảnh báo ảnh trùng, chọn góc chèn mã cho từng ảnh) |
 | `/p/<id>/sua` | Sửa mẫu và ảnh (đổi ảnh chính, góc chèn mã, xóa, thêm) |
 | `/danh-muc` | Thêm hoặc ẩn kiểu trồng, loại chậu (mã không đổi và không xóa được) |
+| `/gui-loat` | Gửi loạt: các mẫu đã tick ở trang tra cứu, chép tất cả mô tả, tải ZIP, gửi nhiều ảnh |
+| `/cau-hinh-api` | Khóa API cho chương trình ngoài (Javis), chọn quyền đọc, sửa mẫu mô tả gửi kèm ảnh |
 | `/he-thong` | Địa chỉ cho nhân viên, bản sao lưu, dung lượng |
 | `/huong-dan` | Hướng dẫn nhân viên (nội dung từ `docs/huong-dan-nhan-vien.md`) |
 
-## 7. Dành cho người phát triển
+## 7. API cho AI (Javis) ở ngoài cửa hàng
+
+1. Vào **API** (chân trang) hoặc `/cau-hinh-api`, tạo khóa "Javis", chọn quyền. Chép khóa ngay (chỉ hiện một lần).
+2. Cài **Tailscale** trên máy cửa hàng và trên máy chạy Javis (cùng tài khoản).
+3. Trên máy cửa hàng, bấm đúp `scripts\cai_dat_tailscale.bat` (bấm Yes). Script mở cổng 8000 chỉ cho thiết bị Tailscale và in địa chỉ dạng `http://100.x.y.z:8000`.
+4. Javis gọi `http://100.x.y.z:8000/api/v1/...` với header `Authorization: Bearer <khóa>`. Danh sách đường dẫn có trên trang API.
+
+Đổi quyền, tắt hay đổi khóa đều làm trên trang API, không cần sửa code. Gỡ cổng Tailscale: `powershell -File scripts\allow_tailscale.ps1 -Remove` (quyền Admin).
+
+## 8. Dành cho người phát triển
 
 ```bash
 .venv\Scripts\pip install -r requirements-dev.txt

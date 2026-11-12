@@ -62,7 +62,7 @@ Register-ScheduledTask -TaskName $names[1] -Action $bAction -Trigger $bTrigger -
 $alias = Find-NetRoute -RemoteIPAddress 10.255.255.255 | Where-Object InterfaceAlias |
     Select-Object -First 1 -ExpandProperty InterfaceAlias
 if (-not $alias) { throw "Could not find the network card of the shop network." }
-Get-NetFirewallRule -DisplayName "Kho anh lan*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+Get-NetFirewallRule -DisplayName "Kho anh lan (TCP*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule   # keeps the Tailscale rule
 New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Protocol TCP -LocalPort $Port `
     -Action Allow -Profile Any -InterfaceAlias $alias -RemoteAddress LocalSubnet | Out-Null
 "Firewall: port $Port open for $alias, local subnet only."

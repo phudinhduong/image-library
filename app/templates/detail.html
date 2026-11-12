@@ -10,6 +10,7 @@
   <div class="actions">
     <button type="button" data-copy="{{ p.text }}">Chép mô tả</button>
     <a class="btn ghost" href="/p/{{ p.id }}/sua">Sửa</a>
+    <label class="btn ghost pickbtn"><input type="checkbox" data-pick="{{ p.id }}"> Chọn gửi loạt</label>
     {% if p.photos %}<button type="button" id="share" data-photos="{{ p.photos | join(',') }}">Gửi ảnh</button>{% endif %}
   </div>
   <p id="msg" role="status"></p>

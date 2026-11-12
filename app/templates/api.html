@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}API · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<main class="page">
+  <h1>API cho chương trình bên ngoài</h1>
+  <p class="hint">Cho AI (Javis) hoặc chương trình khác đọc kho ảnh. Mỗi chương trình dùng một <strong>khóa</strong> riêng; bạn chọn khóa được đọc những gì ngay tại đây, không cần sửa code. Tắt hoặc xóa khóa là chương trình đó mất quyền ngay.</p>
+
+  {% if new_token %}
+  <section class="panel tokenbox" role="status">
+    <h2>Khóa mới cho «{{ new_token_name }}»</h2>
+    <p class="bigaddr mono">{{ new_token }}</p>
+    <div class="actions"><button type="button" data-copy="{{ new_token }}">Chép khóa</button></div>
+    <p id="msg" role="status"></p>
+    <p class="warnline"><strong>Chép ngay và cất vào chỗ an toàn.</strong> Khóa chỉ hiện một lần; hệ thống không lưu khóa gốc. Mất khóa thì bấm "Đổi khóa" để tạo khóa mới.</p>
+  </section>
+  {% endif %}
+  {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% if saved == 'template' %}<p class="okmsg" role="status">Đã lưu mẫu mô tả.</p>
+  {% elif saved == 'deleted' %}<p class="okmsg" role="status">Đã xóa khóa.</p>
+  {% elif saved %}<p class="okmsg" role="status">Đã lưu.</p>{% endif %}
+
+  <section class="panel">
+    <h2>Các khóa ({{ keys | length }})</h2>
+    {% for k in keys %}
+    <div class="keybox{% if not k.active %} off{% endif %}" id="key{{ k.id }}">
+      <form method="post" action="/cau-hinh-api/khoa/{{ k.id }}">
+        <div class="keyhead">
+          <label><span>Tên</span><input name="name" value="{{ k.name }}" maxlength="60"></label>
+          <label class="check"><input type="checkbox" name="active" value="1" {% if k.active %}checked{% endif %}> Đang bật</label>
+        </div>
+        <p class="hint">Khóa kết thúc bằng <code>…{{ k.token_hint }}</code> · tạo {{ k.created_at[:16] }} · đã dùng {{ k.use_count }} lần{% if k.last_used_at %}, lần cuối {{ k.last_used_at[:16] }}{% endif %}</p>
+        <fieldset class="scopes">
+          <legend>Được phép</legend>
+          {% for name, label, desc, _ in scopes %}
+          <label class="check scope"><input type="checkbox" name="scope" value="{{ name }}" {% if name in k.scopes %}checked{% endif %}>
+            <span><strong>{{ label }}</strong> <span class="hint">{{ desc }}</span></span></label>
+          {% endfor %}
+        </fieldset>
+        <button type="submit" class="primary">Lưu khóa này</button>
+      </form>
+      <div class="actions keyactions">
+        <form method="post" action="/cau-hinh-api/khoa/{{ k.id }}/doi" onsubmit="return confirm('Tạo khóa mới cho «{{ k.name }}»? Khóa cũ ngừng hoạt động ngay, phải dán khóa mới vào chương trình.')">
+          <button type="submit" class="ghostbtn">Đổi khóa</button></form>
+        <form method="post" action="/cau-hinh-api/khoa/{{ k.id }}/xoa" onsubmit="return confirm('Xóa hẳn khóa «{{ k.name }}»? Chương trình dùng khóa này sẽ mất quyền.')">
+          <button type="submit" class="ghostbtn danger">Xóa</button></form>
+      </div>
+    </div>
+    {% else %}
+    <p class="hint">Chưa có khóa nào.</p>
+    {% endfor %}
+
+    <h3>Tạo khóa mới</h3>
+    <form method="post" action="/cau-hinh-api/khoa">
+      <label><span>Tên (ví dụ: Javis)</span><input name="name" maxlength="60" required></label>
+      <fieldset class="scopes">
+        <legend>Được phép</legend>
+        {% for name, label, desc, on in scopes %}
+        <label class="check scope"><input type="checkbox" name="scope" value="{{ name }}" {% if on %}checked{% endif %}>
+          <span><strong>{{ label }}</strong> <span class="hint">{{ desc }}</span></span></label>
+        {% endfor %}
+      </fieldset>
+      <button type="submit" class="primary">Tạo khóa</button>
+    </form>
+  </section>
+
+  <section class="panel" id="mau-mo-ta">
+    <h2>Mẫu mô tả gửi kèm ảnh</h2>
+    <p class="hint">Dùng cho nút "Chép mô tả", trang Gửi loạt và API. Đặt tên trường trong ngoặc nhọn.</p>
+    <form method="post" action="/cau-hinh-api/mau-mo-ta">
+      <textarea name="template" rows="5" class="mono">{{ template }}</textarea>
+      {% if preview %}<p class="hint">Xem trước với mẫu mới nhất:</p><pre class="preview">{{ preview }}</pre>{% endif %}
+      <button type="submit" class="primary">Lưu mẫu mô tả</button>
+    </form>
+    <dl class="facts small">
+      {% for f, d in fields.items() %}<dt><code>{{ '{' ~ f ~ '}' }}</code></dt><dd>{{ d }}</dd>{% endfor %}
+    </dl>
+  </section>
+
+  <section class="panel">
+    <h2>Cách dùng API</h2>
+    <p>Địa chỉ trong wifi cửa hàng: <code>{{ base_lan }}</code></p>
+    <p class="hint">Gửi khóa trong header <code>Authorization: Bearer &lt;khóa&gt;</code> (hoặc <code>X-API-Key</code>, hoặc thêm <code>?key=&lt;khóa&gt;</code>). Mọi đường dẫn chỉ đọc, trả về JSON.</p>
+    <table class="cat endpoints">
+      <thead><tr><th>Đường dẫn</th><th>Cần quyền</th><th>Việc</th></tr></thead>
+      <tbody>
+        {% for path, scope, desc, example in endpoints %}
+        <tr><td><code>GET {{ path }}</code></td><td>{{ scope or '—' }}</td><td>{{ desc }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="hint">Ví dụ:</p>
+    <pre class="preview">curl -H "Authorization: Bearer &lt;khóa&gt;" "{{ base_lan }}/api/v1/products?q=V3"
+curl -H "Authorization: Bearer &lt;khóa&gt;" "{{ base_lan }}/api/v1/batch?codes=V3-9-LL-01,MIX-45-TT-01&amp;photos=main"</pre>
+  </section>
+
+  <section class="panel">
+    <h2>Cho Javis ở ngoài cửa hàng kết nối</h2>
+    <ol class="steps">
+      <li>Cài <strong>Tailscale</strong> trên máy cửa hàng (tailscale.com, miễn phí) và đăng nhập.</li>
+      <li>Cài Tailscale trên máy chạy Javis, đăng nhập cùng tài khoản. Javis chạy trong Docker thì cài Tailscale trên máy chủ Docker đó.</li>
+      <li>Trên máy cửa hàng, bấm đúp <code>scripts\cai_dat_tailscale.bat</code> để mở cổng 8000 cho mạng Tailscale.</li>
+      <li>Trong ứng dụng Tailscale, xem địa chỉ của máy cửa hàng (dạng <code>100.x.y.z</code>). Javis dùng <code>http://100.x.y.z:8000</code> kèm khóa ở trên.</li>
+    </ol>
+    <p class="hint">Không mở cổng 8000 ra internet bằng router: các trang web nhân viên chưa có đăng nhập.</p>
+  </section>
+</main>
+{% endblock %}

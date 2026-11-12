@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Gửi loạt · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<main class="page wide" id="batchpage" data-ids="{{ ids }}">
+  <h1>Gửi loạt{% if items %} ({{ items | length }} mẫu){% endif %}</h1>
+  {% if not items %}
+  <p class="hint">Chưa chọn mẫu nào. Vào <a href="/">Tra cứu</a>, tick ô vuông ở góc ảnh các mẫu muốn gửi, rồi bấm <strong>Gửi loạt</strong> ở thanh dưới cùng.</p>
+  {% else %}
+  <div class="seg" role="group" aria-label="Ảnh gửi đi">
+    <a href="/gui-loat?ids={{ ids }}" {% if not all_photos %}aria-current="true"{% endif %}>Chỉ ảnh chính</a>
+    <a href="/gui-loat?ids={{ ids }}&anh=tat-ca" {% if all_photos %}aria-current="true"{% endif %}>Tất cả ảnh</a>
+  </div>
+  <div class="actions">
+    <button type="button" data-copy="{{ text }}">Chép tất cả mô tả</button>
+    {% if photo_codes %}<button type="button" id="share" data-photos="{{ photo_codes | join(',') }}">Gửi {{ photo_codes | length }} ảnh</button>{% endif %}
+    {% if photo_codes %}<a class="btn ghost" href="/gui-loat/zip?ids={{ ids }}{% if all_photos %}&anh=tat-ca{% endif %}">Tải ZIP</a>{% endif %}
+    <button type="button" class="ghostbtn" data-unpick-all>Bỏ chọn tất cả</button>
+  </div>
+  <p id="msg" role="status"></p>
+  <p class="hint">Trên máy tính: tải ZIP, giải nén rồi kéo các ảnh vào Zalo, sau đó dán mô tả. Trên điện thoại: "Gửi ảnh" mở bảng chia sẻ (cần HTTPS); nếu không được, nhấn giữ từng ảnh để lưu.</p>
+  {% if skipped %}<p class="warnline">{{ skipped }} mẫu đã chọn không còn hiện (đã ẩn hoặc không tồn tại) nên bị bỏ qua.</p>{% endif %}
+
+  <ol class="batchlist">
+    {% for it in items %}
+    <li class="panel">
+      <div class="batchhead">
+        <a href="/p/{{ it.id }}"><strong>{{ it.code }}</strong></a>
+        <span class="spacer"></span>
+        <button type="button" class="ghostbtn" data-copy="{{ it.caption }}">Chép mô tả</button>
+        <button type="button" class="ghostbtn" data-unpick="{{ it.id }}">Bỏ</button>
+      </div>
+      {% if it.photos %}
+      <div class="thumbs">
+        {% for p in it.photos %}<a href="/img/{{ p.code }}" target="_blank"><img src="/img/{{ p.code }}?size=thumb" alt="{{ p.code }}" loading="lazy"></a>{% endfor %}
+      </div>
+      {% if not all_photos and it.photo_count > 1 %}<p class="hint">Còn {{ it.photo_count - 1 }} ảnh khác, chọn "Tất cả ảnh" để gửi cả.</p>{% endif %}
+      {% else %}
+      <p class="hint">Mẫu này chưa có ảnh gửi khách.</p>
+      {% endif %}
+      <pre class="preview">{{ it.caption }}</pre>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</main>
+{% endblock %}

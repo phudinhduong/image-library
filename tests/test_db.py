@@ -21,7 +21,7 @@ def add_pot_model(conn, code="BOM85"):
 class Migrate(unittest.TestCase):
     def test_idempotent_and_seeded(self):
         conn = fresh()
-        self.assertEqual(db.migrate(conn), 4)           # second run changes nothing
+        self.assertEqual(db.migrate(conn), 5)           # second run changes nothing
         self.assertEqual(conn.execute("SELECT qty_multiplier FROM collection WHERE code='lan'").fetchone()[0], 3)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM category WHERE kind='style'").fetchone()[0], 3)
 
@@ -123,7 +123,7 @@ class Backup(unittest.TestCase):
         copy = sqlite3.connect(path)
         self.addCleanup(copy.close)
         self.assertEqual(copy.execute("SELECT code FROM product").fetchone()[0], "V3-9-TC-01")
-        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 4)
+        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 5)
 
     def test_same_day_replaces_and_old_copies_are_pruned(self):
         day = date(2026, 11, 1)

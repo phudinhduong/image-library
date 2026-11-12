@@ -7,6 +7,8 @@ Rules enforced here (not in the templates):
 """
 from collections import defaultdict
 
+from app import settings
+
 PAGE_SIZE = 48
 SHAREABLE = "COALESCE(ph.shareable, c.default_shareable) = 1"
 
@@ -100,12 +102,15 @@ def detail(conn, product_id):
         " ORDER BY ph.photo_no", (product_id,))]
     name = display_name(r["style_name"], flowers, r["pot_name"])
     price = vnd(r["retail_price"])
+    f = facts(conn, [product_id])[product_id]
+    text = settings.caption(settings.get(conn, "caption_template"),
+                            caption_values(f, show_wholesale=r["price_visibility"] == "all"))
     return {"id": r["id"], "code": r["code"], "name": name, "price": price, "note": r["note"],
             "wholesale": vnd(r["wholesale_price"]) if r["price_visibility"] == "all" else None,
             "flowers": [{"token": flower_token(c, s), "spikes": s, "plants": p} for c, s, p in flowers],
             "plants": sum(p for _, _, p in flowers), "spikes": sum(s * p for _, s, p in flowers),
             "photos": photos,
-            "text": f"{name}\nGiá: {price}\nMã: {r['code']}"}   # what the "copy description" button copies
+            "text": text}                                  # what the "copy description" button copies
 
 
 def filter_options(conn, collection="lan"):
@@ -151,3 +156,48 @@ def edit_view(conn, product_id):
             "name": display_name(r["style_name"], flowers, r["pot_name"]),
             "flowers": [{"token": flower_token(c, sp), "code": c, "spikes": sp, "plants": p} for c, sp, p in flowers],
             "photos": photos}
+
+
+def facts(conn, ids):
+    """Everything about these products, any state (hidden too), keyed by id in the order given.
+    Photos include internal-only ones, flagged with internal=True. Shared by the batch page and the API."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return {}
+    q = ",".join("?" * len(ids))
+    rows = {r["id"]: r for r in conn.execute(
+        "SELECT p.*, s.name AS style_name, pt.name AS pot_name, c.price_visibility"
+        " FROM product p JOIN collection c ON c.id = p.collection_id"
+        " LEFT JOIN category s  ON s.kind = 'style'    AND s.code  = p.style"
+        " LEFT JOIN category pt ON pt.kind = 'pot_type' AND pt.code = p.pot_type"
+        f" WHERE p.id IN ({q})", ids)}
+    flowers = _flowers_by_product(conn, ids)
+    photos = defaultdict(list)
+    for ph in conn.execute(
+            "SELECT ph.*, (COALESCE(ph.shareable, c.default_shareable) = 0) AS internal FROM photo ph"
+            " JOIN product p ON p.id = ph.product_id JOIN collection c ON c.id = p.collection_id"
+            f" WHERE ph.product_id IN ({q}) ORDER BY ph.photo_no", ids):
+        photos[ph["product_id"]].append({"code": ph["photo_code"], "no": ph["photo_no"], "internal": bool(ph["internal"]),
+                                         "stamped_path": ph["stamped_path"], "thumb_path": ph["thumb_path"],
+                                         "width": ph["width_px"], "height": ph["height_px"]})
+    out = {}
+    for i in ids:
+        r = rows.get(i)
+        if r is None:
+            continue
+        fl = flowers[i]
+        out[i] = {"row": r, "flowers": fl, "photos": photos[i],
+                  "name": display_name(r["style_name"], fl, r["pot_name"]),
+                  "plants": sum(p for _, _, p in fl), "spikes": sum(s * p for _, s, p in fl)}
+    return out
+
+
+def caption_values(f, *, show_price=True, show_wholesale=False):
+    """Values for settings.caption() from one facts() entry."""
+    r = f["row"]
+    return {"code": r["code"], "name": f["name"],
+            "price": vnd(r["retail_price"]) if show_price else "Liên hệ",
+            "wholesale": vnd(r["wholesale_price"]) if show_wholesale and r["wholesale_price"] is not None else "",
+            "flowers": ", ".join(f"{flower_token(c, s)} ×{p}" for c, s, p in f["flowers"]),
+            "plants": f["plants"], "spikes": f["spikes"], "style": r["style_name"] or "",
+            "pot": r["pot_name"] or "", "note": r["note"] or ""}

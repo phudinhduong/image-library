@@ -17,6 +17,13 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lũa`. Kết quả hi�
 - Bấm **Chép mô tả**, rồi dán vào Zalo. Mô tả có sẵn tên mẫu, giá và mã.
 - **Ảnh:** bấm **Gửi ảnh**. Nếu không gửi được, **nhấn giữ ảnh để lưu** (hoặc bấm *Tải về*), rồi gửi từ thư viện ảnh.
 
+## Gửi nhiều mẫu một lần
+
+1. Ở trang tra cứu, tick **ô vuông ở góc ảnh** các mẫu muốn gửi (tick được qua nhiều lần tìm).
+2. Bấm **Gửi loạt** ở thanh dưới cùng.
+3. **Chép tất cả mô tả** rồi dán vào Zalo. Ảnh: trên máy tính bấm **Tải ZIP**, giải nén, kéo ảnh vào Zalo; trên điện thoại bấm **Gửi … ảnh**, hoặc nhấn giữ từng ảnh để lưu.
+4. Gửi xong bấm **Bỏ chọn tất cả**.
+
 ## 3. Thêm mẫu mới
 
 1. Bấm **Thêm** trên thanh trên cùng.

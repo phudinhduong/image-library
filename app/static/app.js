@@ -2,6 +2,47 @@
   const $ = (s, r = document) => r.querySelector(s);
   const say = text => { const m = $('#msg'); if (m) m.textContent = text; };
 
+  // "Gửi loạt" selection. Kept in this browser only (no login), so it survives searching and moving between pages.
+  const PICK_KEY = 'kho.picked';
+  const picked = () => { try { return JSON.parse(localStorage.getItem(PICK_KEY)) || []; } catch { return []; } };
+  const savePicked = ids => { try { localStorage.setItem(PICK_KEY, JSON.stringify(ids)); } catch { /* private mode */ } };
+  const onBatchPage = location.pathname === '/gui-loat';
+  function refreshPicks() {
+    const ids = picked();
+    document.querySelectorAll('[data-pick]').forEach(cb => { cb.checked = ids.includes(+cb.dataset.pick); });
+    const bar = $('#pickbar');
+    if (!bar) return;
+    bar.hidden = !ids.length || onBatchPage;
+    $('#pickcount').textContent = 'Đã chọn ' + ids.length + ' mẫu';
+    $('#picksend').href = '/gui-loat?ids=' + ids.join(',');
+  }
+  document.addEventListener('change', e => {
+    const cb = e.target.closest('[data-pick]');
+    if (!cb) return;
+    const ids = picked().filter(i => i !== +cb.dataset.pick);
+    if (cb.checked) ids.push(+cb.dataset.pick);
+    savePicked(ids); refreshPicks();
+  });
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-unpick-all]')) {
+      savePicked([]); refreshPicks();
+      if (onBatchPage) location.href = '/gui-loat';
+      return;
+    }
+    const u = e.target.closest('[data-unpick]');
+    if (u) {
+      const ids = picked().filter(i => i !== +u.dataset.unpick);
+      savePicked(ids);
+      const all = new URLSearchParams(location.search).get('anh') === 'tat-ca' ? '&anh=tat-ca' : '';
+      location.href = '/gui-loat?ids=' + ids.join(',') + all;
+    }
+  });
+  window.addEventListener('storage', refreshPicks);            // another tab changed the selection
+  if (onBatchPage && !new URLSearchParams(location.search).get('ids') && picked().length) {
+    location.replace('/gui-loat?ids=' + picked().join(','));    // opened from the menu: show what is selected
+  }
+  refreshPicks();
+
   // Live search: refetch the page and swap #results (the form still works without JS).
   const form = $('#search');
   if (form) {
@@ -12,6 +53,7 @@
       fetch(url, { signal: ctl.signal }).then(r => r.text()).then(html => {
         $('#results').innerHTML = new DOMParser().parseFromString(html, 'text/html').querySelector('#results').innerHTML;
         history.replaceState(null, '', url);
+        refreshPicks();
       }).catch(e => { if (e.name !== 'AbortError') form.submit(); });
     };
     form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); });
@@ -43,7 +85,7 @@
     const blobs = await Promise.all(codes.map(c => fetch('/img/' + c).then(r => r.blob())));
     const files = blobs.map((b, i) => new File([b], codes[i] + '.jpg', { type: 'image/jpeg' }));
     if (navigator.canShare && navigator.canShare({ files })) {
-      try { await navigator.share({ files, text: $('[data-copy]').dataset.copy }); }
+      try { await navigator.share({ files, text: $('[data-copy]').dataset.copy }); say('Đã mở bảng chia sẻ'); }
       catch (e) { if (e.name !== 'AbortError') say('Không gửi được: ' + e.message); }
       return;
     }
@@ -54,7 +96,7 @@
         cv.getContext('2d').drawImage(bmp, 0, 0);
         const png = await new Promise(r => cv.toBlob(r, 'image/png'));
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-        say('Đã chép ảnh chính, dán (Ctrl+V) vào Zalo');
+        say(files.length > 1 ? 'Đã chép ảnh đầu tiên. Gửi nhiều ảnh trên máy tính: bấm "Tải ZIP".' : 'Đã chép ảnh chính, dán (Ctrl+V) vào Zalo');
         return;
       } catch { /* fall through to the hint */ }
     }

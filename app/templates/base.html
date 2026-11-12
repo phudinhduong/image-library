@@ -31,9 +31,15 @@
     {% if foot.count is not none %}<span class="muted">{{ foot.count }} mẫu</span>{% endif %}
     <span class="spacer"></span>
     <a href="/huong-dan">Hướng dẫn</a>
+    <a href="/cau-hinh-api">API</a>
     <a href="/he-thong">Hệ thống</a>
   </div>
 </footer>
+<div id="pickbar" class="pickbar" hidden>
+  <span id="pickcount"></span>
+  <button type="button" class="ghostbtn" data-unpick-all>Bỏ chọn</button>
+  <a id="picksend" class="btn" href="/gui-loat">Gửi loạt</a>
+</div>
 <script src="/static/app.js" defer></script>
 {% block scripts %}{% endblock %}
 </body>

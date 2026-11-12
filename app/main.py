@@ -9,11 +9,11 @@ import tempfile
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import catalog, db, entry, images, search, system
+from app import api, batch, catalog, db, entry, images, search, settings, system
 
 HERE = Path(__file__).parent
 
@@ -265,6 +265,88 @@ def create_app(db_path=None, photos_root=None):
         if errors:
             return render_catalog(request, conn, {kind: errors}, typed={kind: (new_code, new_name)}, status=422)
         return RedirectResponse(f"/danh-muc?saved={kind}", status_code=303)
+
+    # --- send several products at once ("Gửi loạt") -----------------------------
+
+    @app.get("/gui-loat")
+    def batch_page(request: Request, ids: str = "", anh: str = "chinh", conn=Depends(get_conn)):
+        all_photos = anh == "tat-ca"
+        show_wholesale = conn.execute("SELECT price_visibility FROM collection WHERE code = 'lan'").fetchone()[0] == "all"
+        items, skipped = batch.collect(conn, batch.parse_ids(ids), all_photos=all_photos, show_wholesale=show_wholesale)
+        return templates.TemplateResponse(request, "batch.html", {
+            "items": items, "skipped": len(skipped), "text": batch.combined_text(items), "all_photos": all_photos,
+            "ids": ",".join(str(it["id"]) for it in items),
+            "photo_codes": [p["code"] for it in items for p in it["photos"]]})
+
+    @app.get("/gui-loat/zip")
+    def batch_zip(ids: str = "", anh: str = "chinh", conn=Depends(get_conn)):
+        items, _ = batch.collect(conn, batch.parse_ids(ids), all_photos=anh == "tat-ca")
+        if not items:
+            raise HTTPException(404, "Chưa chọn mẫu nào")
+        return Response(batch.zip_bytes(items, photos_root), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{batch.zip_name()}"'})
+
+    # --- API settings page ---------------------------------------------------------
+
+    def render_api(request, conn, *, new_token=None, new_token_name="", errors=None, saved="", template=None, status=200):
+        port = os.environ.get("KHO_PORT", "8000")
+        sample = conn.execute("SELECT id FROM product WHERE hidden = 0 ORDER BY id DESC LIMIT 1").fetchone()
+        tpl = template if template is not None else settings.get(conn, "caption_template")
+        preview = ""
+        if sample:
+            f = search.facts(conn, [sample[0]])[sample[0]]
+            preview = settings.caption(tpl, search.caption_values(f))
+        return templates.TemplateResponse(request, "api.html", {
+            "keys": api.list_keys(conn), "scopes": api.SCOPES, "endpoints": api.ENDPOINTS,
+            "new_token": new_token, "new_token_name": new_token_name, "errors": errors or [], "saved": saved,
+            "template": tpl, "fields": settings.FIELDS, "preview": preview,
+            "base_here": str(request.base_url).rstrip("/"), "base_lan": f"http://{lan_ip()}:{port}"}, status_code=status)
+
+    @app.get("/cau-hinh-api")
+    def api_page(request: Request, saved: str = "", conn=Depends(get_conn)):
+        return render_api(request, conn, saved=saved)
+
+    @app.post("/cau-hinh-api/khoa")
+    def api_create(request: Request, name: str = Form(""), scope: list[str] = Form([]), conn=Depends(get_conn)):
+        try:
+            _, token = api.create_key(conn, name, scope)
+        except ValueError as e:
+            return render_api(request, conn, errors=[str(e)], status=422)
+        return render_api(request, conn, new_token=token, new_token_name=name.strip())   # shown once, not redirected
+
+    @app.post("/cau-hinh-api/khoa/{key_id}")
+    def api_update(request: Request, key_id: int, name: str = Form(""), scope: list[str] = Form([]),
+                   active: str = Form(""), conn=Depends(get_conn)):
+        try:
+            api.update_key(conn, key_id, name, scope, bool(active))
+        except ValueError as e:
+            return render_api(request, conn, errors=[str(e)], status=422)
+        return RedirectResponse(f"/cau-hinh-api?saved=key{key_id}#key{key_id}", status_code=303)
+
+    @app.post("/cau-hinh-api/khoa/{key_id}/doi")
+    def api_regenerate(request: Request, key_id: int, conn=Depends(get_conn)):
+        try:
+            token = api.regenerate(conn, key_id)
+        except ValueError as e:
+            return render_api(request, conn, errors=[str(e)], status=404)
+        name = next((k["name"] for k in api.list_keys(conn) if k["id"] == key_id), "")
+        return render_api(request, conn, new_token=token, new_token_name=name)
+
+    @app.post("/cau-hinh-api/khoa/{key_id}/xoa")
+    def api_delete(key_id: int, conn=Depends(get_conn)):
+        api.delete_key(conn, key_id)
+        return RedirectResponse("/cau-hinh-api?saved=deleted", status_code=303)
+
+    @app.post("/cau-hinh-api/mau-mo-ta")
+    def api_template(request: Request, template: str = Form(""), conn=Depends(get_conn)):
+        template = template.replace("\r\n", "\n")
+        error = settings.check_template(template)
+        if error:
+            return render_api(request, conn, errors=[error], template=template, status=422)
+        settings.put(conn, "caption_template", template)
+        return RedirectResponse("/cau-hinh-api?saved=template#mau-mo-ta", status_code=303)
+
+    api.register(app, get_conn, photos_root)
 
     # --- system page and the staff guide ------------------------------------------
 

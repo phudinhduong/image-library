@@ -34,7 +34,8 @@
     {% if items %}
     <ul class="grid">
       {% for it in items %}
-      <li>
+      <li class="cardwrap">
+        {% if not it.hidden %}<label class="pick" title="Chọn để gửi loạt"><input type="checkbox" data-pick="{{ it.id }}" aria-label="Chọn {{ it.code }} để gửi loạt"></label>{% endif %}
         <a class="card{% if it.hidden %} is-hidden{% endif %}" href="/p/{{ it.id }}{% if it.hidden %}/sua{% endif %}">
           {% if it.photo %}
           <img src="/img/{{ it.photo }}?size=thumb" alt="{{ it.code }}" loading="lazy">

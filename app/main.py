@@ -7,13 +7,14 @@ import os
 import socket
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import api, batch, catalog, db, entry, images, search, settings, system
+from app import api, batch, catalog, db, entry, images, rerender, search, settings, system
 
 HERE = Path(__file__).parent
 
@@ -38,6 +39,21 @@ def create_app(db_path=None, photos_root=None):
     boot.close()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    @app.middleware("http")
+    async def same_origin_only(request: Request, call_next):
+        """A form on another website must not be able to change data here (cross-site request forgery).
+        Browsers always send Origin (or Referer) on such a POST; it has to point at this same address."""
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            source = request.headers.get("origin") or request.headers.get("referer")
+            if source and urlsplit(source).netloc != request.headers.get("host", ""):
+                return PlainTextResponse("Yêu cầu từ trang web khác bị chặn.", status_code=403)
+        return await call_next(request)
+
+    @app.exception_handler(OverflowError)
+    async def number_too_big(request: Request, exc: OverflowError):
+        """A number in the address or form too big for the database (e.g. /p/99999999999999999999): not found, not a 500."""
+        return PlainTextResponse("Giá trị quá lớn.", status_code=404 if request.method == "GET" else 422)
+
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals["footer"] = lambda: system.footer(db_path)
@@ -47,9 +63,19 @@ def create_app(db_path=None, photos_root=None):
     def default_position(conn):
         return conn.execute("SELECT stamp_position FROM collection WHERE code = 'lan'").fetchone()[0]
 
-    def pick(values, i):
-        """The i-th stamp position from a form list, or None (= collection default) if missing or unknown."""
-        return values[i] if i < len(values) and values[i] in images.POSITIONS else None
+    def pick(values, i, allowed=images.POSITIONS):
+        """The i-th value from a form list if it is one of `allowed`, else None (= use the default)."""
+        return values[i] if i < len(values) and values[i] in allowed else None
+
+    LOGO_POSITION_NAMES = [("top_left", "Trên trái"), ("top_center", "Trên giữa"), ("top_right", "Trên phải"),
+                           ("bottom_left", "Dưới trái"), ("bottom_center", "Dưới giữa"), ("bottom_right", "Dưới phải")]
+    templates.env.globals["LOGO_POSITIONS"] = LOGO_POSITION_NAMES
+    templates.env.globals["LOGO_MODES"] = [("none", "Không logo"), ("color", "Logo màu"), ("white", "Logo trắng")]
+
+    def logo_context(conn):
+        """For the photo pickers: is there a logo file, and what are the defaults."""
+        cfg = settings.logo_config(conn)
+        return {"has": images.logo_file(photos_root).is_file(), "mode": cfg["mode"], "position": cfg["position"]}
 
     def get_conn():
         conn = db.connect(db_path)
@@ -57,6 +83,12 @@ def create_app(db_path=None, photos_root=None):
             yield conn
         finally:
             conn.close()
+
+    @app.get("/healthz")
+    def healthz(conn=Depends(get_conn)):
+        """For the watchdog: answers only if the web app AND the database both work."""
+        conn.execute("SELECT 1 FROM collection LIMIT 1").fetchone()
+        return {"ok": True}
 
     @app.get("/")
     def home(request: Request, q: str = "", style: str = "", flower: str = "", pot: str = "",
@@ -89,7 +121,7 @@ def create_app(db_path=None, photos_root=None):
     def render_add(request, conn, form, errors, status=200):
         return templates.TemplateResponse(request, "add.html", {
             "form": form, "errors": errors, "opts": search.filter_options(conn),
-            "default_position": default_position(conn)}, status_code=status)
+            "default_position": default_position(conn), "logo": logo_context(conn)}, status_code=status)
 
     @app.get("/them")
     def add_form(request: Request, from_: int = Query(0, alias="from"), conn=Depends(get_conn)):
@@ -128,7 +160,8 @@ def create_app(db_path=None, photos_root=None):
                    wholesale_price: str = Form(""), note: str = Form(""),
                    photos: list[UploadFile] = File([]), internal: list[int] = Form([]), main: int = Form(0),
                    from_id: int = Form(0), hide_old: str = Form(""), copy_photos: str = Form(""),
-                   position: list[str] = Form([]), conn=Depends(get_conn)):
+                   position: list[str] = Form([]), logo_mode: list[str] = Form([]), logo_pos: list[str] = Form([]),
+                   conn=Depends(get_conn)):
         flowers, errors = entry.parse_flowers(flower_code, flower_spikes, flower_plants)
         retail, e1 = entry.parse_int(retail_price, "Giá lẻ")
         wholesale, e2 = entry.parse_int(wholesale_price, "Giá sỉ")
@@ -157,14 +190,16 @@ def create_app(db_path=None, photos_root=None):
                     if src.is_file():
                         images.add_photo(conn, pid, src, photos_root, shareable=ph["shareable"],
                                          postable=ph["postable"], old_filename=ph["old_filename"], note=ph["note"],
-                                         stamp_position=ph["stamp_position"])
+                                         stamp_position=ph["stamp_position"], logo=ph["logo"],
+                                         logo_position=ph["logo_position"])
             if old and hide_old:
                 db.set_hidden(conn, from_id)
             for i in sorted(range(len(saved)), key=lambda i: (i != main, i)):   # chosen main photo becomes _1
                 path, name = saved[i]
                 flag = 0 if i in internal else None          # None = collection default (sendable and postable)
                 images.add_photo(conn, pid, path, photos_root, shareable=flag, postable=flag, old_filename=name,
-                                 stamp_position=pick(position, i))
+                                 stamp_position=pick(position, i), logo=pick(logo_mode, i, images.LOGO_MODES),
+                                 logo_position=pick(logo_pos, i, images.LOGO_POSITIONS))
         return RedirectResponse(f"/p/{pid}", status_code=303)
 
     # --- edit an existing product ---------------------------------------------
@@ -175,7 +210,7 @@ def create_app(db_path=None, photos_root=None):
             raise HTTPException(404, "Không tìm thấy sản phẩm")
         return templates.TemplateResponse(request, "edit.html", {
             "v": v, "opts": search.filter_options(conn), "errors": errors or [], "saved": saved,
-            "default_position": default_position(conn),
+            "default_position": default_position(conn), "logo": logo_context(conn),
             "f": form or {"pot": v["pot_type"], "retail": _money(v["retail"]), "wholesale": _money(v["wholesale"]),
                           "note": v["note"], "hide": v["hidden"]}}, status_code=status)
 
@@ -197,7 +232,8 @@ def create_app(db_path=None, photos_root=None):
                     photo_id: list[int] = Form([]), internal: list[int] = Form([]), delete: list[int] = Form([]),
                     main: int = Form(0), photos: list[UploadFile] = File([]), new_internal: list[int] = Form([]),
                     position_existing: list[str] = Form([]), new_position: list[str] = Form([]),
-                    conn=Depends(get_conn)):
+                    logo_existing: list[str] = Form([]), logo_pos_existing: list[str] = Form([]),
+                    new_logo: list[str] = Form([]), new_logo_pos: list[str] = Form([]), conn=Depends(get_conn)):
         if search.edit_view(conn, pid) is None:
             raise HTTPException(404, "Không tìm thấy sản phẩm")
         retail, e1 = entry.parse_int(retail_price, "Giá lẻ")
@@ -218,9 +254,11 @@ def create_app(db_path=None, photos_root=None):
             for ph in photo_id:
                 if ph in mine and ph not in delete:
                     images.set_internal(conn, ph, ph in internal)
-            for i, ph in enumerate(photo_id):                # move the code to another corner, from the original
-                if ph in mine and ph not in delete and pick(position_existing, i):
-                    images.restamp(conn, photos_root, ph, position_existing[i])
+            for i, ph in enumerate(photo_id):                # other corner / logo choice: redraw from the original
+                if ph in mine and ph not in delete:
+                    images.restyle(conn, photos_root, ph, stamp_position=pick(position_existing, i),
+                                   logo=pick(logo_existing, i, images.LOGO_MODES),
+                                   logo_position=pick(logo_pos_existing, i, images.LOGO_POSITIONS))
             for ph in delete:
                 if ph in mine:
                     images.delete_photo(conn, photos_root, ph)
@@ -229,7 +267,8 @@ def create_app(db_path=None, photos_root=None):
             for i, (path, name) in enumerate(saved):
                 flag = 0 if i in new_internal else None
                 images.add_photo(conn, pid, path, photos_root, shareable=flag, postable=flag, old_filename=name,
-                                 stamp_position=pick(new_position, i))
+                                 stamp_position=pick(new_position, i), logo=pick(new_logo, i, images.LOGO_MODES),
+                                 logo_position=pick(new_logo_pos, i, images.LOGO_POSITIONS))
         return RedirectResponse(f"/p/{pid}/sua?saved=1", status_code=303)
 
     # --- duplicate check while photos are being chosen --------------------------
@@ -285,6 +324,96 @@ def create_app(db_path=None, photos_root=None):
             raise HTTPException(404, "Chưa chọn mẫu nào")
         return Response(batch.zip_bytes(items, photos_root), media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{batch.zip_name()}"'})
+
+    # --- logo on the sendable picture ----------------------------------------------
+
+    def render_logo(request, conn, *, errors=None, saved="", status=200):
+        has = images.logo_file(photos_root).is_file()
+        size = version = None
+        if has:
+            f = images.logo_file(photos_root)
+            version = f.stat().st_mtime_ns
+            from PIL import Image
+            with Image.open(f) as im:
+                size = im.size
+        return templates.TemplateResponse(request, "logo.html", {
+            "has_logo": has, "logo_size": size, "logo_version": version, "cfg": settings.logo_config(conn),
+            "logo_positions": LOGO_POSITION_NAMES, "errors": errors or [], "saved": saved}, status_code=status)
+
+    @app.get("/cau-hinh-anh")
+    def logo_page(request: Request, saved: str = "", conn=Depends(get_conn)):
+        return render_logo(request, conn, saved=saved)
+
+    @app.get("/cau-hinh-anh/logo.png")
+    def logo_png():
+        f = images.logo_file(photos_root)
+        if not f.is_file():
+            raise HTTPException(404)
+        return FileResponse(f, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.post("/cau-hinh-anh/logo")
+    def logo_upload(request: Request, logo: UploadFile = File(...), conn=Depends(get_conn)):
+        with tempfile.TemporaryDirectory() as tmp:
+            saved, errors = entry.save_uploads([logo], tmp)
+            if not errors:
+                try:
+                    images.save_logo(photos_root, saved[0][0])
+                except ValueError as e:
+                    errors = [str(e)]
+        if errors:
+            return render_logo(request, conn, errors=errors, status=422)
+        return RedirectResponse("/cau-hinh-anh?saved=logo", status_code=303)
+
+    @app.post("/cau-hinh-anh/logo/xoa")
+    def logo_delete():
+        images.remove_logo(photos_root)
+        return RedirectResponse("/cau-hinh-anh?saved=removed", status_code=303)
+
+    @app.post("/cau-hinh-anh/luu")
+    def logo_save(request: Request, mode: str = Form(""), position: str = Form(""), width: str = Form(""),
+                  opacity: str = Form(""), conn=Depends(get_conn)):
+        errors = settings.save_logo_config(conn, mode, position, width, opacity)
+        if errors:
+            return render_logo(request, conn, errors=errors, status=422)
+        return RedirectResponse("/cau-hinh-anh?saved=config", status_code=303)
+
+    @app.get("/cau-hinh-anh/xem-truoc")
+    def logo_preview(mode: str = "color", position: str = "top_left", width: int = 22, opacity: int = 90,
+                     conn=Depends(get_conn)):
+        """The sample photo drawn with the values in the form (nothing is saved)."""
+        from io import BytesIO
+        from PIL import Image
+        row = conn.execute(
+            "SELECT ph.original_path FROM photo ph JOIN product p ON p.id = ph.product_id"
+            " JOIN collection c ON c.id = p.collection_id WHERE p.hidden = 0 AND COALESCE(ph.shareable, c.default_shareable) = 1"
+            " ORDER BY ph.id DESC LIMIT 1").fetchone()
+        base = None
+        if row and (photos_root / row[0]).is_file():
+            with Image.open(photos_root / row[0]) as im:
+                im.load()
+                base = images.resize_long_edge(images.normalize(im), 800)
+        if base is None:                                       # no photo yet: a plain gradient to judge size and place
+            base = Image.linear_gradient("L").resize((600, 800)).convert("RGB")
+        rules = conn.execute("SELECT * FROM collection WHERE code = 'lan'").fetchone()
+        spec = None
+        if mode in ("color", "white") and position in images.LOGO_POSITIONS:
+            image = images._load_logo(photos_root)
+            if image is not None:
+                spec = {"image": image, "mode": mode, "position": position, "width_pct": min(60, max(5, width)),
+                        "opacity": min(100, max(10, opacity))}
+        out = images._compose(base, "V3-45-TC-01", rules, None, spec)
+        buf = BytesIO()
+        out.save(buf, "JPEG", quality=85)
+        return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @app.post("/cau-hinh-anh/ap-dung")
+    def logo_apply():
+        rerender.start(db_path, photos_root)
+        return RedirectResponse("/cau-hinh-anh?saved=applying#jobstate", status_code=303)
+
+    @app.get("/cau-hinh-anh/tien-do")
+    def logo_progress():
+        return rerender.status()
 
     # --- API settings page ---------------------------------------------------------
 

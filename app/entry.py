@@ -9,15 +9,20 @@ from PIL import Image, UnidentifiedImageError
 
 ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
 MAX_BYTES = 40 << 20           # one photo; phone photos are 2-10 MB
+MAX_MONEY = 10 ** 12           # a price above 1,000 billion VND is a typing mistake (and would overflow SQLite later)
+MAX_PLANTS = 100_000
+MAX_CODE = 12                  # flower code length: the code becomes part of file names (Windows paths are limited)
 
 
-def parse_int(s, label, *, minimum=0):
+def parse_int(s, label, *, minimum=0, maximum=MAX_MONEY):
     """Optional whole number; '1.500.000' and '1,500,000' are accepted. Returns (value|None, error|None)."""
     s = (s or "").strip().replace(".", "").replace(",", "").replace(" ", "")
     if not s:
         return None, None
     if not s.isdigit() or int(s) < minimum:
         return None, f"{label} phải là số nguyên không âm"
+    if int(s) > maximum:
+        return None, f"{label} quá lớn"
     return int(s), None
 
 
@@ -29,14 +34,14 @@ def parse_flowers(codes, spikes, plants):
         code, sp, pl = code.strip().upper(), (sp or "1").strip(), pl.strip()
         if not code and not pl:
             continue
-        if not re.fullmatch(r"[A-Z0-9]+", code):
-            errors.append(f"Hoa {i}: mã hoa chỉ gồm chữ và số, không có dấu cách hay dấu gạch")
+        if not re.fullmatch(rf"[A-Z0-9]{{1,{MAX_CODE}}}", code):
+            errors.append(f"Hoa {i}: mã hoa chỉ gồm chữ và số, không có dấu cách hay dấu gạch, tối đa {MAX_CODE} ký tự")
             continue
         if sp not in ("1", "2"):
             errors.append(f"Hoa {i}: số vòi chỉ là 1 hoặc 2")
             continue
-        if not pl.isdigit() or int(pl) < 1:
-            errors.append(f"Hoa {i}: số cây phải là số từ 1 trở lên")
+        if not pl.isdigit() or not 1 <= int(pl) <= MAX_PLANTS:
+            errors.append(f"Hoa {i}: số cây phải là số từ 1 đến {MAX_PLANTS:,}".replace(",", "."))
             continue
         key = (code, int(sp))
         merged[key] = merged.get(key, 0) + int(pl)

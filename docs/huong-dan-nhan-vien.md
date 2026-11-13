@@ -10,18 +10,19 @@
 
 ## 1. Tìm mẫu
 
-Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lũa`. Kết quả hiện ngay. Bấm vào mẫu để xem ảnh lớn.
+Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ dấu, chữ hoa hay thường đều được). Kết quả hiện ngay. Bấm vào mẫu để xem ảnh lớn.
 
 ## 2. Gửi khách qua Zalo
 
 - Bấm **Chép mô tả**, rồi dán vào Zalo. Mô tả có sẵn tên mẫu, giá và mã.
+- **Trên máy tính:** giữ chuột vào ảnh lớn (trang chi tiết hoặc trang Gửi loạt), kéo thả vào khung chat Zalo. Đừng kéo ảnh nhỏ ở trang tra cứu, ảnh đó là ảnh thu nhỏ.
 - **Ảnh:** bấm **Gửi ảnh**. Nếu không gửi được, **nhấn giữ ảnh để lưu** (hoặc bấm *Tải về*), rồi gửi từ thư viện ảnh.
 
 ## Gửi nhiều mẫu một lần
 
 1. Ở trang tra cứu, tick **ô vuông ở góc ảnh** các mẫu muốn gửi (tick được qua nhiều lần tìm).
 2. Bấm **Gửi loạt** ở thanh dưới cùng.
-3. **Chép tất cả mô tả** rồi dán vào Zalo. Ảnh: trên máy tính bấm **Tải ZIP**, giải nén, kéo ảnh vào Zalo; trên điện thoại bấm **Gửi … ảnh**, hoặc nhấn giữ từng ảnh để lưu.
+3. **Chép tất cả mô tả** rồi dán vào Zalo. Ảnh: trên máy tính giữ chuột kéo từng ảnh thả vào Zalo (nhiều ảnh thì **Tải ZIP**); trên điện thoại nhấn giữ từng ảnh để lưu.
 4. Gửi xong bấm **Bỏ chọn tất cả**.
 
 ## 3. Thêm mẫu mới
@@ -36,6 +37,8 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lũa`. Kết quả hi�
 
 **Mã đè lên logo hay chủ thể?** Mỗi ảnh có ô **Vị trí mã**: chọn góc khác (dưới trái, trên phải, trên trái). Chữ "mã" nhỏ trên ảnh xem trước cho biết mã sẽ nằm ở đâu.
 
+**Ảnh chụp bằng điện thoại, chưa có logo cửa hàng?** Ở ô **Logo** của ảnh chọn *Logo màu* (ảnh sáng) hoặc *Logo trắng* (ảnh nền tối). Ảnh studio đã có logo sẵn thì để *Không logo*.
+
 **Báo "Ảnh này có thể đã được nhập"?** Ảnh đó đã có trong kho, bấm tên mẫu trong thông báo để xem. Nếu đúng là ảnh trùng thì bấm × bỏ ảnh đó.
 
 ## 4. Ảnh có thiệp, có tên khách
@@ -44,7 +47,9 @@ Tick **Chỉ nội bộ** khi chọn ảnh. Ảnh đó sẽ không hiện cho kh
 
 ## 5. Sửa
 
-Mở mẫu, bấm **Sửa**: đổi giá, chậu, ghi chú, ảnh chính, thêm hoặc xóa ảnh.
+Mở mẫu, bấm **Sửa**: đổi giá, chậu, ghi chú, ảnh chính, góc đặt mã, logo, thêm hoặc xóa ảnh.
+
+Bấm **Lưu** một lần là đủ: nút tự khóa sau khi bấm để không lưu hai lần.
 Sai hoa hoặc số cây: bấm **Tạo bản mới từ mẫu này**.
 
 Thiếu một kiểu trồng hay loại chậu trong danh sách chọn? Vào **Danh mục** ở thanh trên cùng, thêm mã (1 đến 4 chữ) và tên.

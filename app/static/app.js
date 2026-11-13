@@ -60,6 +60,15 @@
     form.addEventListener('submit', e => { e.preventDefault(); run(); });
   }
 
+  // A second tap on "Lưu" must not save twice: switch the submit buttons off once a POST form is sent.
+  document.addEventListener('submit', e => {
+    if (e.defaultPrevented || e.target.method !== 'post') return;
+    setTimeout(() => e.target.querySelectorAll('[type=submit]').forEach(b => { b.disabled = true; }), 0);
+  });
+  window.addEventListener('pageshow', e => {                   // coming back with the Back button: usable again
+    if (e.persisted) document.querySelectorAll('[type=submit]').forEach(b => { b.disabled = false; });
+  });
+
   // Copy text. navigator.clipboard needs HTTPS, so fall back to a hidden textarea on plain http.
   async function copyText(text) {
     try {

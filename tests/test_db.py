@@ -21,7 +21,7 @@ def add_pot_model(conn, code="BOM85"):
 class Migrate(unittest.TestCase):
     def test_idempotent_and_seeded(self):
         conn = fresh()
-        self.assertEqual(db.migrate(conn), 5)           # second run changes nothing
+        self.assertEqual(db.migrate(conn), 6)           # second run changes nothing
         self.assertEqual(conn.execute("SELECT qty_multiplier FROM collection WHERE code='lan'").fetchone()[0], 3)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM category WHERE kind='style'").fetchone()[0], 3)
 
@@ -106,6 +106,30 @@ class PotCatalog(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT pot_product_id FROM product WHERE id=?", (pid,)).fetchone()[0], pot_id)
 
 
+class Threads(unittest.TestCase):
+    def test_a_connection_can_be_opened_used_and_closed_in_different_threads(self):
+        """FastAPI does exactly this with a yield dependency; it used to raise ProgrammingError at random."""
+        import threading
+        box, errors = {}, []
+
+        def step(fn):
+            def run():
+                try:
+                    fn()
+                except Exception as e:
+                    errors.append(repr(e))
+            t = threading.Thread(target=run)
+            t.start()
+            t.join()
+
+        step(lambda: box.update(conn=db.connect(":memory:")))
+        step(lambda: db.migrate(box["conn"]))
+        step(lambda: box.update(n=box["conn"].execute("SELECT COUNT(*) FROM category").fetchone()[0]))
+        step(lambda: box["conn"].close())
+        self.assertEqual(errors, [])
+        self.assertGreater(box["n"], 0)
+
+
 class Backup(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -123,7 +147,7 @@ class Backup(unittest.TestCase):
         copy = sqlite3.connect(path)
         self.addCleanup(copy.close)
         self.assertEqual(copy.execute("SELECT code FROM product").fetchone()[0], "V3-9-TC-01")
-        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 5)
+        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 6)
 
     def test_same_day_replaces_and_old_copies_are_pruned(self):
         day = date(2026, 11, 1)

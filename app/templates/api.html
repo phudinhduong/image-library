@@ -28,7 +28,7 @@
           <label><span>Tên</span><input name="name" value="{{ k.name }}" maxlength="60"></label>
           <label class="check"><input type="checkbox" name="active" value="1" {% if k.active %}checked{% endif %}> Đang bật</label>
         </div>
-        <p class="hint">Khóa kết thúc bằng <code>…{{ k.token_hint }}</code> · tạo {{ k.created_at[:16] }} · đã dùng {{ k.use_count }} lần{% if k.last_used_at %}, lần cuối {{ k.last_used_at[:16] }}{% endif %}</p>
+        <p class="hint">Khóa kết thúc bằng <code>…{{ k.token_hint }}</code> · tạo {{ k.created_local[:16] }} · đã dùng {{ k.use_count }} lần{% if k.used_local %}, lần cuối {{ k.used_local[:16] }}{% endif %}</p>
         <fieldset class="scopes">
           <legend>Được phép</legend>
           {% for name, label, desc, _ in scopes %}

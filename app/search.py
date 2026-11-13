@@ -8,6 +8,7 @@ Rules enforced here (not in the templates):
 from collections import defaultdict
 
 from app import settings
+from app.db import fold
 
 PAGE_SIZE = 48
 SHAREABLE = "COALESCE(ph.shareable, c.default_shareable) = 1"
@@ -53,9 +54,9 @@ def search(conn, *, q="", style="", flower="", pot_type="", price_min=None, pric
     if not show_hidden:
         where.append("p.hidden = 0")
     if q:
-        where.append("(p.code LIKE ? ESCAPE '\\' OR s.name LIKE ? ESCAPE '\\' OR EXISTS ("
-                     "SELECT 1 FROM product_flower f WHERE f.product_id = p.id AND f.flower_code LIKE ? ESCAPE '\\'))")
-        args += [_like(q.strip())] * 3
+        where.append("(fold(p.code) LIKE ? ESCAPE '\\' OR fold(s.name) LIKE ? ESCAPE '\\' OR EXISTS ("
+                     "SELECT 1 FROM product_flower f WHERE f.product_id = p.id AND fold(f.flower_code) LIKE ? ESCAPE '\\'))")
+        args += [_like(fold(q.strip()))] * 3                  # "leo lua" finds "Leo lũa"
     if style:
         where.append("p.style = ?"); args.append(style)
     if pot_type:
@@ -144,9 +145,12 @@ def edit_view(conn, product_id):
     if r is None:
         return None
     flowers = _flowers_by_product(conn, [product_id])[product_id]
+    cfg = settings.logo_config(conn)
     photos = [{"id": x["id"], "code": x["photo_code"], "no": x["photo_no"], "internal": x["internal"] == 1,
-               "old_filename": x["old_filename"], "position": x["pos"]} for x in conn.execute(
+               "old_filename": x["old_filename"], "position": x["pos"], "logo": x["own_logo"] or cfg["mode"],
+               "logo_pos": x["own_lpos"] or cfg["position"]} for x in conn.execute(
         "SELECT ph.id, ph.photo_code, ph.photo_no, ph.old_filename, COALESCE(ph.stamp_position, c.stamp_position) AS pos,"
+        " ph.logo AS own_logo, ph.logo_position AS own_lpos,"
         " (COALESCE(ph.shareable, c.default_shareable) = 0) AS internal FROM photo ph"
         " JOIN product p ON p.id = ph.product_id JOIN collection c ON c.id = p.collection_id"
         " WHERE ph.product_id = ? ORDER BY ph.photo_no", (product_id,))]

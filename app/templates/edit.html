@@ -52,6 +52,14 @@
             <label class="posrow">Vị trí mã
               <select name="position_existing">{% for val, label in POSITIONS %}<option value="{{ val }}" {% if ph.position == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
             </label>
+            {% if logo.has %}
+            <label class="posrow">Logo
+              <select name="logo_existing">{% for val, label in LOGO_MODES %}<option value="{{ val }}" {% if ph.logo == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            </label>
+            <label class="posrow">Vị trí logo
+              <select name="logo_pos_existing">{% for val, label in LOGO_POSITIONS %}<option value="{{ val }}" {% if ph.logo_pos == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            </label>
+            {% endif %}
             <label class="check del"><input type="checkbox" name="delete" value="{{ ph.id }}"> Xóa ảnh</label>
           </div>
         </li>
@@ -66,7 +74,7 @@
     <fieldset>
       <legend>Thêm ảnh mới</legend>
       <p class="hint">Ảnh có thiệp hoặc tên khách: tick <strong>Chỉ nội bộ</strong>. Ảnh mới được thêm vào sau các ảnh hiện có.</p>
-      <input type="file" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-internal-name="new_internal" data-position-name="new_position" data-default-position="{{ default_position }}">
+      <input type="file" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-internal-name="new_internal" data-position-name="new_position" data-default-position="{{ default_position }}" data-logo-name="new_logo" data-logo-pos-name="new_logo_pos" data-has-logo="{{ 1 if logo.has else 0 }}" data-default-logo="{{ logo.mode }}" data-default-logo-pos="{{ logo.position }}">
       <ul id="previews" class="previews"></ul>
     </fieldset>
 

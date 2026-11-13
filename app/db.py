@@ -11,6 +11,7 @@ import shutil
 import socket
 import sqlite3
 import sys
+import unicodedata
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
@@ -20,11 +21,20 @@ DEFAULT_DB = Path("data/kho.db")
 _SEQ_TAIL = re.compile(r"-?\{seq[^}]*\}$")   # a trailing -{seq:02d} in code_template
 
 
+def fold(text):
+    """Lower case without accents: 'Leo LŨA' -> 'leo lua' (Vietnamese đ -> d). Used by search."""
+    s = unicodedata.normalize("NFD", str(text or "").lower().replace("đ", "d"))
+    return "".join(c for c in s if not unicodedata.combining(c))
+
+
 def connect(path=DEFAULT_DB):
     if str(path) != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, isolation_level=None)   # autocommit; see transaction()
+    # check_same_thread=False: FastAPI opens a request's connection in one worker thread and may use or close it in
+    # another. A connection is only ever used by one request at a time, never concurrently, so this is safe.
+    conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)   # autocommit; see transaction()
     conn.row_factory = sqlite3.Row
+    conn.create_function("fold", 1, fold, deterministic=True)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA busy_timeout = 5000")
@@ -82,12 +92,12 @@ def _clean_flowers(flowers):
     out = []
     for code, spikes, plants in flowers:
         code = str(code).strip().upper()
-        if not re.fullmatch(r"[A-Z0-9]+", code):    # '-' and '_' are separators in codes and file names
-            raise ValueError(f"bad flower code {code!r}: use letters and digits only")
+        if not re.fullmatch(r"[A-Z0-9]{1,12}", code):    # '-' and '_' are separators in codes and file names
+            raise ValueError(f"bad flower code {code!r}: 1 to 12 letters and digits only")
         if spikes not in (1, 2):
             raise ValueError("spikes must be 1 or 2")
-        if int(plants) < 1:
-            raise ValueError("plants must be >= 1")
+        if not 1 <= int(plants) <= 100_000:
+            raise ValueError("plants must be between 1 and 100000")
         out.append((code, int(spikes), int(plants)))
     return out
 

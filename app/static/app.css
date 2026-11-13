@@ -234,3 +234,23 @@ pre.preview { white-space: pre-wrap; background: var(--bg); border: 1px solid va
 .endpoints td { font-size: 14px; }
 .endpoints code { overflow-wrap: anywhere; }
 .steps li { margin: 6px 0; }
+
+
+/* --- logo --- */
+.logomock { position: absolute; padding: 0 4px; font-size: 10px; font-weight: 800; color: var(--accent); background: rgba(255,255,255,.85);
+            border: 1px solid var(--accent); border-radius: 3px; pointer-events: none; }
+.logomock[hidden] { display: none; }
+.logomock.lp-top_left { left: 3px; top: 3px; }
+.logomock.lp-top_center { left: 50%; top: 3px; transform: translateX(-50%); }
+.logomock.lp-top_right { right: 3px; top: 3px; }
+.logomock.lp-bottom_left { left: 3px; bottom: 3px; }
+.logomock.lp-bottom_center { left: 50%; bottom: 3px; transform: translateX(-50%); }
+.logomock.lp-bottom_right { right: 3px; bottom: 3px; }
+.posrow[hidden] { display: none !important; }
+.logoshow { padding: 16px; border-radius: 10px; margin: 8px 0;
+            background: conic-gradient(#ccc 25%, #fff 0 50%, #ccc 0 75%, #fff 0) 0 0 / 16px 16px; }
+.logoshow img { max-width: 100%; max-height: 140px; display: block; margin: 0 auto; }
+.previewbox { margin: 12px 0; }
+.pvimg { width: 100%; max-width: 360px; border-radius: 10px; display: block; background: var(--line); }
+.seg button { background: transparent; color: var(--muted); border: 0; border-radius: 0; min-height: 40px; padding: 6px 14px; font-weight: 600; }
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }

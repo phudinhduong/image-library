@@ -22,7 +22,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $user = "$env:USERDOMAIN\$env:USERNAME"
-$names = @("KhoAnhLan-Server", "KhoAnhLan-Backup")
+$names = @("KhoAnhLan-Server", "KhoAnhLan-Backup", "KhoAnhLan-Watchdog")
 $ruleName = "Kho anh lan (TCP $Port)"
 
 if ($Remove) {
@@ -56,6 +56,17 @@ $bPrincipal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel 
 Register-ScheduledTask -TaskName $names[1] -Action $bAction -Trigger $bTrigger -Principal $bPrincipal `
     -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) `
     -Description "Kho anh chau lan: daily database backup" -Force | Out-Null
+
+# --- watchdog: every 5 minutes, restart the server if it does not answer ---
+$wAction = New-ScheduledTaskAction -Execute "powershell.exe" -WorkingDirectory $root `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'watchdog.ps1')`" -Port $Port"
+$wTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) `
+    -RepetitionDuration (New-TimeSpan -Days 3650)
+$wPrincipal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
+Register-ScheduledTask -TaskName $names[2] -Action $wAction -Trigger $wTrigger -Principal $wPrincipal `
+    -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 3)) `
+    -Description "Kho anh chau lan: restarts the server when it stops answering" -Force | Out-Null
 
 # --- firewall: only on the network card that reaches the shop network, only from that subnet ---
 # (works whether Windows calls the wifi Public or Private; other cards such as a VPN stay closed)

@@ -70,7 +70,7 @@
       <legend>Ảnh</legend>
       <p class="hint">Chọn ảnh hoặc chụp trực tiếp, có thể thêm từng ảnh một. Ảnh có thiệp hoặc tên khách: tick <strong>Chỉ nội bộ</strong> để không gửi khách, không đăng.</p>
       {% if errors and form.flowers %}<p class="hint warn">Trình duyệt không giữ lại ảnh đã chọn, hãy chọn lại ảnh.</p>{% endif %}
-      <input type="file" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-main data-position-name="position" data-default-position="{{ default_position }}">
+      <input type="file" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-main data-position-name="position" data-default-position="{{ default_position }}" data-logo-name="logo_mode" data-logo-pos-name="logo_pos" data-has-logo="{{ 1 if logo.has else 0 }}" data-default-logo="{{ logo.mode }}" data-default-logo-pos="{{ logo.position }}">
       <ul id="previews" class="previews"></ul>
     </fieldset>
 

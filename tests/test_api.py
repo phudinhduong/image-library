@@ -247,7 +247,7 @@ class BatchPage(Base):
         self.assertLess(r.text.index(self.code_b), r.text.index(self.code_a))                # order kept
         self.assertNotIn(self.code_c, r.text)
         self.assertIn("2 mẫu đã chọn không còn hiện", r.text)
-        self.assertIn(f"/img/{self.code_a}_1?size=thumb", r.text)
+        self.assertIn(f'src="/img/{self.code_a}_1"', r.text)                                 # full photo, so dragging sends it sharp
         self.assertNotIn(f"{self.code_a}_2", r.text)                                         # internal never on this page
         self.assertNotIn("1.100.000", r.text)                                                # no wholesale for staff
 
@@ -258,7 +258,7 @@ class BatchPage(Base):
         self.assertIn(self.code_a, text)
         self.assertIn(self.code_b, text)
         self.assertEqual(self.client.get("/gui-loat/zip", params={"ids": ""}).status_code, 404)
-        self.assertIn("Chưa chọn mẫu nào", self.client.get("/gui-loat").text)
+        self.assertIn("Không có mẫu nào để gửi", self.client.get("/gui-loat").text)
 
     def test_parse_ids(self):
         self.assertEqual(batch.parse_ids("3,1,3,x,2, 7"), [3, 1, 2, 7])

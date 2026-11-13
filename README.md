@@ -30,9 +30,10 @@ cd D:\image-library
 powershell -ExecutionPolicy Bypass -File scripts\install_tasks.ps1
 ```
 
-Script này tạo 3 thứ, đều gỡ được bằng `-Remove`:
+Script này tạo 4 thứ, đều gỡ được bằng `-Remove`:
 - tác vụ **KhoAnhLan-Server**: bật server khi người dùng đăng nhập Windows, tự chạy lại nếu lỗi;
 - tác vụ **KhoAnhLan-Backup**: sao lưu CSDL mỗi ngày lúc 23:00;
+- tác vụ **KhoAnhLan-Watchdog**: cứ 5 phút kiểm tra `/healthz`; server không trả lời thì tự tắt hẳn và bật lại, ghi một dòng vào `logs\watchdog.log` (khỏe thì không ghi gì). Đã thử: tắt server, 25 giây sau tự sống lại;
 - một luật **tường lửa** mở cổng 8000, chỉ trên card mạng của wifi cửa hàng và chỉ cho máy cùng mạng con (không phụ thuộc wifi đang là Public hay Private, các card khác như VPN vẫn đóng).
 
 Tùy chọn: `-Hidden` (không hiện cửa sổ, chạy ngay khi bật máy dù chưa đăng nhập), `-Port 8080`, `-BackupTime 22:30`. **Nên dùng `-Hidden` sau khi đã cài Python từ python.org**; script tự kiểm tra cổng 8000 đã lắng nghe chưa và báo nếu không (khi đó cài lại không kèm `-Hidden`).
@@ -54,6 +55,8 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 
 **Khôi phục CSDL:** bấm đúp `scripts\khoi_phuc.bat` (khôi phục từ bản sao mới nhất) hoặc chạy `scripts\khoi_phuc.bat data\backups\kho-2026-11-11.db` để chọn bản. Script tắt server, kiểm tra bản sao, thay `data\kho.db` (file cũ được giữ lại tên `kho.db.before-restore-<giờ>`, không mất gì), rồi bật server lại. Nếu bản sao hỏng hoặc server không tắt được thì script dừng và không đổi gì.
 
+**Nếu server tự tắt:** xem `logs\watchdog.log` (mỗi lần tự bật lại có một dòng) và `logs\server.log` (nguyên nhân). Cài đặt trước ngày 13/11 chưa có watchdog: bấm đúp lại `scripts\cai_dat.bat` là có (chạy lại bao nhiêu lần cũng được).
+
 **Kiểm tra định kỳ:** chân trang mọi màn hình hiện dòng sao lưu: xanh nếu bản gần nhất trong 1 ngày, đỏ ("Chưa sao lưu N ngày") nếu đã lỡ. Trang **Hệ thống** liệt kê các bản sao, dung lượng ảnh và ổ đĩa còn trống.
 
 ## 5. Cập nhật phiên bản
@@ -71,11 +74,22 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 | `/p/<id>/sua` | Sửa mẫu và ảnh (đổi ảnh chính, góc chèn mã, xóa, thêm) |
 | `/danh-muc` | Thêm hoặc ẩn kiểu trồng, loại chậu (mã không đổi và không xóa được) |
 | `/gui-loat` | Gửi loạt: các mẫu đã tick ở trang tra cứu, chép tất cả mô tả, tải ZIP, gửi nhiều ảnh |
+| `/cau-hinh-anh` | Logo cửa hàng ghép lên ảnh gửi khách: tải logo, mặc định, vị trí, cỡ, độ đậm, vẽ lại ảnh đã có |
 | `/cau-hinh-api` | Khóa API cho chương trình ngoài (Javis), chọn quyền đọc, sửa mẫu mô tả gửi kèm ảnh |
 | `/he-thong` | Địa chỉ cho nhân viên, bản sao lưu, dung lượng |
 | `/huong-dan` | Hướng dẫn nhân viên (nội dung từ `docs/huong-dan-nhan-vien.md`) |
 
-## 7. API cho AI (Javis) ở ngoài cửa hàng
+## 7. Logo trên ảnh
+
+Trang `/cau-hinh-anh` (link **Logo** ở chân trang):
+1. Tải logo (PNG nền trong suốt là tốt nhất; JPG hoặc WEBP nền trắng thì nền trắng tự thành trong suốt). Phần trống quanh logo tự được cắt.
+2. Chọn mặc định cho ảnh mới: **Không ghép** (mặc định), **Logo màu**, hoặc **Logo trắng** (cho ảnh nền tối, có bóng mờ để đọc được). Chọn vị trí (6 chỗ), cỡ (% chiều rộng ảnh) và độ đậm. Ảnh xem trước thay đổi ngay khi chỉnh.
+3. Mỗi ảnh còn chọn riêng được ở form **Thêm** và **Sửa** (ô *Logo* và *Vị trí logo*, hiện khi đã có logo).
+4. Đổi mặc định thì chỉ ảnh mới theo. Muốn ảnh đã có đổi theo, bấm **Áp dụng lại cho mọi ảnh** (vẽ lại từ file gốc, khoảng 0,5 giây mỗi ảnh, chạy nền).
+
+Lưu ý: ảnh studio đã có logo sẵn thì để **Không ghép**, kẻo bị hai logo. Mã sản phẩm tự né logo: cùng góc thì mã dịch lên trên hoặc xuống dưới logo. Ảnh gốc không bao giờ bị sửa; logo cũ khi thay hoặc xóa được giữ trong `photos\_trash\_assets`.
+
+## 8. API cho AI (Javis) ở ngoài cửa hàng
 
 1. Vào **API** (chân trang) hoặc `/cau-hinh-api`, tạo khóa "Javis", chọn quyền. Chép khóa ngay (chỉ hiện một lần).
 2. Cài **Tailscale** trên máy cửa hàng và trên máy chạy Javis (cùng tài khoản).
@@ -84,7 +98,7 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 
 Đổi quyền, tắt hay đổi khóa đều làm trên trang API, không cần sửa code. Gỡ cổng Tailscale: `powershell -File scripts\allow_tailscale.ps1 -Remove` (quyền Admin).
 
-## 8. Dành cho người phát triển
+## 9. Dành cho người phát triển
 
 ```bash
 .venv\Scripts\pip install -r requirements-dev.txt

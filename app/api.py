@@ -83,7 +83,9 @@ def delete_key(conn, key_id):
 
 
 def list_keys(conn):
-    return [{**dict(r), "scopes": json.loads(r["scopes"])} for r in conn.execute("SELECT * FROM api_key ORDER BY id")]
+    return [{**dict(r), "scopes": json.loads(r["scopes"])} for r in conn.execute(
+        "SELECT *, datetime(created_at, 'localtime') AS created_local, datetime(last_used_at, 'localtime') AS used_local"
+        " FROM api_key ORDER BY id")]
 
 
 def authenticate(conn, token):
@@ -106,6 +108,11 @@ def token_from(request):
 
 # --- JSON ---------------------------------------------------------------------
 
+def _iso(sqlite_utc):
+    """'2026-11-13 10:52:31' (UTC, as SQLite stores it) -> '2026-11-13T10:52:31Z'."""
+    return sqlite_utc.replace(" ", "T") + "Z" if sqlite_utc else None
+
+
 def product_json(f, scopes, base, token):
     r = f["row"]
     q = {"key": token} if "url_key" in scopes else {}
@@ -119,7 +126,7 @@ def product_json(f, scopes, base, token):
            "pot_type": {"code": r["pot_type"], "name": r["pot_name"]} if r["pot_type"] else None,
            "flowers": [{"code": c, "spikes": s, "plants": p, "label": search.flower_token(c, s)} for c, s, p in f["flowers"]],
            "plants": f["plants"], "spikes": f["spikes"], "note": r["note"],
-           "created_at": r["created_at"], "updated_at": r["updated_at"], "page_url": f"{base}/p/{r['id']}"}
+           "created_at": _iso(r["created_at"]), "updated_at": _iso(r["updated_at"]), "page_url": f"{base}/p/{r['id']}"}
     if "prices" in scopes:
         out["retail_price"] = r["retail_price"]
     if "wholesale" in scopes:

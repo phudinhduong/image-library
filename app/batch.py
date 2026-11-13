@@ -13,7 +13,7 @@ def parse_ids(text):
     """'3,1,3,x,2' -> [3, 1, 2]: integers, duplicates dropped, order kept, at most MAX_ITEMS."""
     out = []
     for part in str(text or "").replace(" ", ",").split(","):
-        if part.strip().isdigit() and int(part) not in out:
+        if part.strip().isdigit() and len(part.strip()) <= 9 and int(part) not in out:
             out.append(int(part))
     return out[:MAX_ITEMS]
 

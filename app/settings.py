@@ -1,10 +1,14 @@
-"""Settings the owner edits on the "API" page, so behaviour changes without touching code.
+"""Settings the owner edits in the app (API page, logo page), so behaviour changes without touching code.
 
 caption_template: the text that goes with photos (detail page "Chép mô tả", the batch page, the API).
+logo_*: the brand logo put on the sendable picture (see app/images.py); photos can override mode and position.
 """
 import string
 
-DEFAULTS = {"caption_template": "{name}\nGiá: {price}\nMã: {code}"}
+LOGO_MODES = ("none", "color", "white")
+LOGO_POSITIONS = ("top_left", "top_center", "top_right", "bottom_left", "bottom_center", "bottom_right")
+DEFAULTS = {"caption_template": "{name}\nGiá: {price}\nMã: {code}",
+            "logo_default": "none", "logo_position": "top_left", "logo_width_pct": "22", "logo_opacity": "90"}
 
 # placeholder -> what it is (listed on the settings page)
 FIELDS = {
@@ -51,3 +55,38 @@ def caption(template, values):
         return template.format_map({k: values.get(k, "") for k in FIELDS}).strip()
     except (KeyError, ValueError, IndexError):
         return DEFAULTS["caption_template"].format_map({k: values.get(k, "") for k in FIELDS}).strip()
+
+
+def logo_config(conn):
+    """Typed logo defaults: mode, position, width_pct (of the picture width), opacity (percent). Bad stored values fall back."""
+    def num(key, lo, hi):
+        try:
+            return min(hi, max(lo, int(float(get(conn, key)))))
+        except ValueError:
+            return int(DEFAULTS[key])
+    mode, pos = get(conn, "logo_default"), get(conn, "logo_position")
+    return {"mode": mode if mode in LOGO_MODES else "none", "position": pos if pos in LOGO_POSITIONS else "top_left",
+            "width_pct": num("logo_width_pct", 5, 60), "opacity": num("logo_opacity", 10, 100)}
+
+
+def save_logo_config(conn, mode, position, width, opacity):
+    """Validate and store the logo defaults. Returns a list of error messages (empty = saved)."""
+    errors = []
+    if mode not in LOGO_MODES:
+        errors.append("Chọn kiểu logo mặc định")
+    if position not in LOGO_POSITIONS:
+        errors.append("Chọn vị trí logo")
+    try:
+        width, opacity = int(width), int(opacity)
+    except (TypeError, ValueError):
+        errors.append("Cỡ logo và độ đậm phải là số")
+    else:
+        if not 5 <= width <= 60:
+            errors.append("Cỡ logo từ 5 đến 60 (% chiều rộng ảnh)")
+        if not 10 <= opacity <= 100:
+            errors.append("Độ đậm logo từ 10 đến 100")
+    if errors:
+        return errors
+    for k, v in (("logo_default", mode), ("logo_position", position), ("logo_width_pct", width), ("logo_opacity", opacity)):
+        put(conn, k, str(v))
+    return []

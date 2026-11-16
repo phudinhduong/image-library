@@ -1,11 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Logo trên ảnh · Kho ảnh chậu lan{% endblock %}
+{% block title %}Logo và mã trên ảnh · Kho ảnh chậu lan{% endblock %}
 {% block body %}
-<main class="page">
-  <h1>Logo trên ảnh gửi khách</h1>
-  <p class="hint">Ghép logo cửa hàng lên ảnh có mã. Ảnh gốc không bao giờ bị sửa. Mỗi ảnh có thể chọn khác mặc định ở form Thêm và Sửa.</p>
+<main class="page wide">
+  <h1>Logo và mã trên ảnh gửi khách</h1>
+  <p class="hint">Đặt logo cửa hàng và mã sản phẩm lên ảnh gửi khách. Ảnh gốc không bao giờ bị sửa. Mỗi ảnh vẫn có thể chọn riêng ở form Thêm và Sửa (bỏ logo, đổi chỗ logo hoặc mã).</p>
   {% if saved == 'logo' %}<p class="okmsg" role="status">Đã lưu logo mới.</p>
-  {% elif saved == 'config' %}<p class="okmsg" role="status">Đã lưu cài đặt logo. Ảnh đã có chỉ đổi khi bấm "Áp dụng lại cho mọi ảnh".</p>
   {% elif saved == 'removed' %}<p class="okmsg" role="status">Đã xóa logo (bản cũ giữ trong photos\_trash).</p>{% endif %}
   {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 
@@ -15,7 +14,7 @@
     <div class="logoshow"><img src="/cau-hinh-anh/logo.png?v={{ logo_version }}" alt="Logo hiện tại"></div>
     <p class="hint">Kích thước {{ logo_size[0] }}×{{ logo_size[1] }} điểm ảnh (đã tự cắt phần trống quanh logo).</p>
     {% else %}
-    <p class="hint">Chưa có logo. Tải lên file PNG có nền trong suốt là tốt nhất. File JPG hoặc WEBP nền trắng cũng được: nền trắng tự thành trong suốt.</p>
+    <p class="hint">Chưa có logo nên ảnh mới chỉ có mã. Tải lên file PNG nền trong suốt là tốt nhất. File JPG hoặc WEBP nền trắng cũng được: nền trắng tự thành trong suốt.</p>
     {% endif %}
     <form method="post" action="/cau-hinh-anh/logo" enctype="multipart/form-data">
       <label><span>{{ 'Thay logo' if has_logo else 'Tải logo lên' }} (PNG, WEBP, JPG, tối đa 10 MB)</span>
@@ -28,47 +27,89 @@
     {% endif %}
   </section>
 
-  {% if has_logo %}
-  <section class="panel">
-    <h2>2. Mặc định và xem trước</h2>
-    <form method="post" action="/cau-hinh-anh/luu" id="logoform">
-      <label><span>Ghép logo mặc định cho ảnh mới</span>
-        <select name="mode">
-          <option value="none" {% if cfg.mode == 'none' %}selected{% endif %}>Không ghép</option>
-          <option value="color" {% if cfg.mode == 'color' %}selected{% endif %}>Logo màu gốc</option>
-          <option value="white" {% if cfg.mode == 'white' %}selected{% endif %}>Logo trắng (cho ảnh nền tối)</option>
-        </select></label>
-      <p class="hint warnline">Ảnh studio đã có logo sẵn thì để <strong>Không ghép</strong>, kẻo bị hai logo. Dùng logo cho ảnh chụp bằng điện thoại chưa có logo.</p>
-      <div class="two">
-        <label><span>Vị trí</span>
-          <select name="position">
-            {% for val, label in logo_positions %}<option value="{{ val }}" {% if cfg.position == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
-          </select></label>
-        <label><span>Cỡ: <b id="wv">{{ cfg.width_pct }}</b>% chiều rộng ảnh</span>
-          <input type="range" name="width" min="5" max="60" value="{{ cfg.width_pct }}"></label>
-      </div>
-      <label><span>Độ đậm: <b id="ov">{{ cfg.opacity }}</b>%</span>
-        <input type="range" name="opacity" min="10" max="100" value="{{ cfg.opacity }}"></label>
-      <div class="previewbox">
-        <p class="hint">Xem trước (ảnh mẫu, mã sẽ tự né logo). Thử cả hai kiểu màu:</p>
-        <div class="seg" role="group" aria-label="Xem trước kiểu">
-          <button type="button" data-pv="color" aria-pressed="false">Logo màu</button>
-          <button type="button" data-pv="white" aria-pressed="false">Logo trắng</button>
+  <section class="panel" id="editor" data-layout='{{ layout|tojson }}' data-default='{{ layout_default|tojson }}'
+           data-has-logo="{{ 1 if has_logo else 0 }}" data-logo-url="/cau-hinh-anh/logo.png?v={{ logo_version }}">
+    <h2>2. Bố cục: kéo để đặt chỗ</h2>
+    <p class="hint">Kéo <strong>logo</strong> hoặc <strong>mã</strong> trên ảnh mẫu để đặt chỗ. Kéo núm vàng ở góc dưới phải để to hay nhỏ. Bấm vào khối rồi dùng phím mũi tên để nhích từng chút (giữ Shift nhích xa hơn). Khung kéo thả chỉ là bản phác, <strong>bản thật</strong> hiện ngay bên dưới.</p>
+    <div class="seg" role="group" aria-label="Dáng ảnh mẫu" id="shapes">
+      <button type="button" data-shape="doc" aria-pressed="true">Ảnh dọc</button>
+      <button type="button" data-shape="vuong" aria-pressed="false">Ảnh vuông</button>
+      <button type="button" data-shape="ngang" aria-pressed="false">Ảnh ngang</button>
+    </div>
+    <div class="editor">
+      <div class="stagecol">
+        <div class="stage" id="stage">
+          <img id="sample" src="/cau-hinh-anh/mau.jpg?shape=doc" alt="Ảnh mẫu" draggable="false">
+          <div class="blk" id="blk-logo" tabindex="0" role="group" aria-label="Khối logo: kéo hoặc dùng phím mũi tên" {% if not has_logo %}hidden{% endif %}>
+            <img id="logoimg" alt="" draggable="false">
+            <span class="grip" data-grip aria-hidden="true"></span>
+          </div>
+          <div class="blk codeblk" id="blk-code" tabindex="0" role="group" aria-label="Khối mã: kéo hoặc dùng phím mũi tên">
+            <span id="codetext">V3-LL-9001</span>
+            <span class="grip" data-grip aria-hidden="true"></span>
+          </div>
         </div>
-        <img id="pvimg" class="pvimg" alt="Xem trước" src="/cau-hinh-anh/xem-truoc?mode={{ cfg.mode if cfg.mode != 'none' else 'color' }}&position={{ cfg.position }}&width={{ cfg.width_pct }}&opacity={{ cfg.opacity }}">
+        <p class="hint" id="editmsg" role="status">Chưa đổi gì.</p>
       </div>
-      <button type="submit" class="primary">Lưu cài đặt logo</button>
-    </form>
+
+      <div class="controls">
+        <fieldset class="group">
+          <legend>Logo</legend>
+          {% if not has_logo %}<p class="hint warnline">Tải logo lên ở bước 1 trước.</p>{% endif %}
+          <label class="check"><input type="checkbox" data-bind="logo.on" {% if not has_logo %}disabled{% endif %}> Ghép logo lên ảnh</label>
+          <label><span>Kiểu màu</span>
+            <select data-bind="logo.mode" {% if not has_logo %}disabled{% endif %}>
+              <option value="white">Logo trắng (hợp ảnh nền tối)</option>
+              <option value="color">Logo màu gốc</option>
+            </select></label>
+          <label><span>Cỡ logo: <b data-show="logo.w">30</b>% chiều rộng ảnh</span>
+            <input type="range" min="5" max="60" step="0.5" data-bind="logo.w" {% if not has_logo %}disabled{% endif %}></label>
+          <label><span>Độ đậm: <b data-show="logo.opacity">100</b>%</span>
+            <input type="range" min="10" max="100" data-bind="logo.opacity" {% if not has_logo %}disabled{% endif %}></label>
+          <button type="button" class="ghostbtn" data-act="logo-center">Căn logo giữa ngang</button>
+          <p class="hint warnline">Ảnh studio đã có logo sẵn thì bỏ tick "Ghép logo" kẻo bị hai logo; ảnh chụp bằng điện thoại thì để tick.</p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Mã sản phẩm</legend>
+          <label class="check"><input type="checkbox" data-bind="code.on"> Ghi mã lên ảnh</label>
+          <label><span>Kiểu mã</span>
+            <select data-bind="code.style">
+              <option value="text">Chữ có đường kẻ vàng (kiểu 5)</option>
+              <option value="pill">Viên thuốc</option>
+              <option value="tag">Tem viền</option>
+            </select></label>
+          <label><span>Cỡ chữ: <b data-show="code.size">5</b>% chiều rộng ảnh</span>
+            <input type="range" min="2" max="12" step="0.1" data-bind="code.size"></label>
+          <div class="three">
+            <label><span>Màu chữ</span><input type="color" data-bind="code.color"></label>
+            <label><span>Màu nền</span><input type="color" data-bind="code.fill"></label>
+            <label><span>Màu viền, kẻ</span><input type="color" data-bind="code.accent"></label>
+          </div>
+          <label class="check" id="rulerow"><input type="checkbox" data-bind="code.rule"> Có đường kẻ phía trên chữ</label>
+          <div class="btnrow">
+            <button type="button" class="ghostbtn" data-act="code-under-logo">Căn mã thẳng hàng với logo</button>
+            <button type="button" class="ghostbtn" data-act="code-center">Căn mã giữa ngang</button>
+          </div>
+        </fieldset>
+      </div>
+    </div>
+
+    <h3>Bản thật (đúng như ảnh gửi khách)</h3>
+    <img id="real" class="pvimg" alt="Bản thật" src="/cau-hinh-anh/xem-truoc?shape=doc">
+    <div class="btnrow">
+      <button type="button" class="primary" id="save">Lưu bố cục</button>
+      <button type="button" class="ghostbtn" id="reset">Về kiểu 5 mặc định</button>
+    </div>
   </section>
 
   <section class="panel">
     <h2>3. Áp dụng lại cho ảnh đã có</h2>
-    <p class="hint">Đổi mặc định chỉ ảnh mới theo. Bấm nút dưới để vẽ lại <strong>mọi ảnh</strong> từ file gốc theo cài đặt hiện tại (ảnh nào đã chọn riêng logo thì giữ lựa chọn riêng). Khoảng 0,5 giây mỗi ảnh, máy vẫn dùng bình thường trong lúc chạy.</p>
+    <p class="hint">Lưu bố cục chỉ đổi cho <strong>ảnh thêm sau này</strong>. Bấm nút dưới để vẽ lại <strong>mọi ảnh</strong> từ file gốc theo bố cục hiện tại (ảnh nào đã chọn riêng thì giữ lựa chọn riêng). Khoảng 0,5 giây mỗi ảnh, máy vẫn dùng bình thường trong lúc chạy.</p>
     <form method="post" action="/cau-hinh-anh/ap-dung" onsubmit="return confirm('Vẽ lại tất cả ảnh có mã? Ảnh gốc không bị đổi.')">
       <button type="submit" class="ghostbtn" id="rerun">Áp dụng lại cho mọi ảnh</button></form>
     <p id="jobstate" class="hint" role="status"></p>
   </section>
-  {% endif %}
 </main>
 {% endblock %}
 {% block scripts %}<script src="/static/logo.js" defer></script>{% endblock %}

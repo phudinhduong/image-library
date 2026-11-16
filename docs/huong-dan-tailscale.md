@@ -86,3 +86,15 @@ Lưu ý: ai đăng nhập tài khoản Tailscale này đều vào được **to�
 
 - Đóng cổng cho Tailscale: chạy `powershell -File scripts\allow_tailscale.ps1 -Remove` bằng quyền Admin.
 - Ngừng hẳn: gỡ Tailscale trong Settings > Apps như phần mềm bình thường.
+
+## HTTPS cho nút "Gửi ảnh" trên điện thoại (tùy chọn)
+
+Nút **Gửi ảnh** dùng Web Share, chỉ chạy trên HTTPS. Trên máy cửa hàng, chạy một lần:
+
+```
+tailscale serve --bg 8000
+```
+
+Tailscale in ra địa chỉ dạng `https://tenmay.tailnet.ts.net`. Điện thoại nhân viên cần cài Tailscale và đăng nhập cùng tài khoản.
+
+**Lưu ý:** qua `tailscale serve`, yêu cầu đến từ chính máy cửa hàng nên luật "Tailscale chỉ gọi API" không áp dụng. Vì vậy **đặt mật khẩu chủ trước** (bấm đúp `scripts\dat_mat_khau.bat`), để các trang cấu hình, danh mục, hệ thống và việc xóa ảnh, ẩn mẫu vẫn cần đăng nhập. Tắt: `tailscale serve reset`.

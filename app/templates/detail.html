@@ -5,6 +5,7 @@
 <main class="detail">
   <h1>{{ p.code }}</h1>
   <p class="name">{{ p.name }}</p>
+  {% if p.tags %}<p class="tags">{% for t in p.tags %}<span class="badge">{{ t }}</span> {% endfor %}</p>{% endif %}
   <p class="price">{{ p.price }}{% if p.wholesale %} · sỉ {{ p.wholesale }}{% endif %}</p>
 
   <div class="actions">
@@ -17,7 +18,8 @@
 
   {% for code in p.photos %}
   <figure>
-    <img src="/img/{{ code }}" alt="{{ code }}">
+    {% set d = p.dims[code] %}
+    <img src="/img/{{ code }}" alt="{{ code }}"{% if d[0] and d[1] %} width="{{ d[0] }}" height="{{ d[1] }}"{% endif %}{% if not loop.first %} loading="lazy"{% endif %}>
     <figcaption>{{ code }} · <a href="/img/{{ code }}" download="{{ code }}.jpg">Tải về</a></figcaption>
   </figure>
   {% else %}

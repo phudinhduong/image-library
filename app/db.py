@@ -180,6 +180,46 @@ def update_product(conn, product_id, *, pot_type=None, retail_price=None, wholes
             raise ValueError(f"unknown product {product_id}")
 
 
+def product_tags(conn, product_id):
+    """[(code, name)] of the occasion tags on a product."""
+    return [tuple(r) for r in conn.execute(
+        "SELECT t.code, t.name FROM product_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.product_id = ? ORDER BY t.name",
+        (product_id,))]
+
+
+def set_tags(conn, product_id, codes, new_name=""):
+    """Replace the product's tags with `codes` (unknown codes ignored); a non-empty new_name is created first.
+    Returns (old_codes, new_codes)."""
+    import re
+    old = [c for c, _ in product_tags(conn, product_id)]
+    new_name = " ".join(new_name.split())[:30]
+    if new_name:
+        code = re.sub(r"[^a-z0-9-]+", "", fold(new_name).replace(" ", "-")) or "the"
+        conn.execute("INSERT OR IGNORE INTO tag (code, name) VALUES (?, ?)", (code, new_name))
+        codes = list(codes) + [code]
+    ids = {r[0]: r[1] for r in conn.execute("SELECT code, id FROM tag")}
+    keep = [c for c in dict.fromkeys(codes) if c in ids]
+    conn.execute("DELETE FROM product_tag WHERE product_id = ?", (product_id,))
+    conn.executemany("INSERT INTO product_tag (product_id, tag_id) VALUES (?, ?)", [(product_id, ids[c]) for c in keep])
+    return old, sorted(keep)
+
+
+def log_change(conn, product_id, action, old=None, new=None, ip=None):
+    conn.execute("INSERT INTO change_log (product_id, action, old_value, new_value, ip) VALUES (?,?,?,?,?)",
+                 (product_id, action, None if old is None else str(old), None if new is None else str(new), ip))
+
+
+def change_history(conn, product_id, limit=20):
+    """Newest first, time converted from UTC to this PC's local time."""
+    from datetime import datetime, timezone
+    out = []
+    for r in conn.execute("SELECT * FROM change_log WHERE product_id = ? ORDER BY id DESC LIMIT ?", (product_id, limit)):
+        at = datetime.fromisoformat(r["at"]).replace(tzinfo=timezone.utc).astimezone()
+        out.append({"at": at.strftime("%d/%m/%Y %H:%M"), "action": r["action"], "old": r["old_value"],
+                    "new": r["new_value"], "ip": r["ip"]})
+    return out
+
+
 def set_hidden(conn, product_id, hidden=True):
     conn.execute("UPDATE product SET hidden = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                  (int(bool(hidden)), product_id))

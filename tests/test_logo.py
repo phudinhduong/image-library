@@ -8,10 +8,11 @@ from unittest import mock
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
-from app import db, images, rerender, settings
+import json
+
+from app import db, images, layout, rerender, settings
 from app.main import create_app
 
-RULES = {"stamp_enabled": 1, "stamp_position": "bottom_right", "stamp_font_pct": 4.5, "stamp_margin_pct": 3.5}
 BLUE = (20, 50, 200)
 
 
@@ -35,8 +36,15 @@ def file_bytes(im, fmt):
     return b.getvalue()
 
 
-def spec(logo, mode="color", position="top_left", width=30, opacity=100):
-    return {"image": logo, "mode": mode, "position": position, "width_pct": width, "opacity": opacity}
+def white_bbox(img):
+    return Image.eval(img.convert("L"), lambda v: 255 if v > 245 else 0).getbbox()
+
+
+def lay(**kw):
+    """The default layout with some values changed: lay(logo={"x": .3}, code={"on": False})."""
+    out, errors = layout.clean({k: v for k, v in kw.items()})
+    assert not errors, errors
+    return out
 
 
 def differs(a, b, box):
@@ -73,65 +81,106 @@ class PrepareLogo(unittest.TestCase):
         self.assertEqual(images.prepare_logo(big).size, (1200, 400))
 
 
-class ApplyLogo(unittest.TestCase):
+class LayoutDrawing(unittest.TestCase):
     def setUp(self):
         self.logo = images.prepare_logo(transparent_logo_png())          # 201 x 81, ratio ~2.5
         self.base = Image.new("RGB", (1000, 1500), BLUE)
 
-    def test_each_position_lands_in_its_place(self):
+    def test_default_is_style_5_logo_bottom_right_with_the_code_under_it(self):
+        out = layout.render(self.base, "V3-LL-9001", lay(), self.logo)
+        self.assertEqual(out.getpixel((815, 1297)), (255, 255, 255))             # white logo, 30% wide, centred at (.815, .865)
+        self.assertEqual(self.base.getpixel((815, 1297)), BLUE)                  # the input is never modified
+        box = Image.eval(out.convert("L"), lambda v: 255 if v > 245 else 0).crop((0, 1370, 1000, 1500)).getbbox()
+        l, t, r, b = box                                                         # the code text only (logo ends above 1370)
+        self.assertTrue(500 < l and r <= 1000 - 30 and b <= 1500 - 30, box)      # right half, inside the margin
+        gold = [out.getpixel((x, y)) for y in range(1370, 1500) for x in range(650, 980, 6)]
+        self.assertTrue(any(all(abs(c - g) < 30 for c, g in zip(px, (206, 176, 112))) for px in gold))   # the gold rule above the code
+
+    def test_each_slot_lands_in_its_place(self):
         expect = {"top_left": (0, 0), "top_center": (1, 0), "top_right": (2, 0),
                   "bottom_left": (0, 1), "bottom_center": (1, 1), "bottom_right": (2, 1)}
-        for pos, (col, row) in expect.items():
-            out, (l, t, r, b) = images.apply_logo(self.base, self.logo, position=pos, width_pct=30, opacity=100,
-                                                  margin_pct=3.5, mode="color")
-            self.assertEqual(r - l, 300, pos)                                  # 30% of 1000
-            self.assertEqual(out.getpixel(((l + r) // 2, (t + b) // 2)), (30, 80, 60), pos)
-            self.assertEqual(self.base.getpixel(((l + r) // 2, (t + b) // 2)), BLUE)   # the input is never modified
+        for slot, (col, row) in expect.items():
+            out, (l, t, r, b) = layout.draw_logo(self.base, self.logo, lay()["logo"], "color", slot, 35)
+            self.assertEqual(r - l, 300, slot)                                   # 30% of 1000
+            self.assertEqual(out.getpixel(((l + r) // 2, (t + b) // 2)), (30, 80, 60), slot)
             cx = (l + r) / 2
-            self.assertEqual(0 if cx < 400 else 1 if cx < 600 else 2, col, pos)
-            self.assertEqual(0 if (t + b) / 2 < 750 else 1, row, pos)
+            self.assertEqual(0 if cx < 400 else 1 if cx < 600 else 2, col, slot)
+            self.assertEqual(0 if (t + b) / 2 < 750 else 1, row, slot)
+
+    def test_free_position_is_the_block_centre_and_stays_inside(self):
+        cfg = lay(logo={"x": 0.3, "y": 0.2, "w": 20})["logo"]
+        _, (l, t, r, b) = layout.draw_logo(self.base, self.logo, cfg, "color", None, 35)
+        self.assertEqual(((l + r) // 2, (t + b) // 2), (300, 300))
+        for x, y in ((0, 0), (1, 1)):
+            _, (l, t, r, b) = layout.draw_logo(self.base, self.logo, lay(logo={"x": x, "y": y})["logo"], "color", None, 35)
+            self.assertTrue(l >= 0 and t >= 0 and r <= 1000 and b <= 1500, (x, y))
 
     def test_size_opacity_and_height_cap(self):
-        out, (l, t, r, b) = images.apply_logo(self.base, self.logo, position="top_left", width_pct=30, opacity=50,
-                                              margin_pct=3.5, mode="color")
+        out, (l, t, r, b) = layout.draw_logo(self.base, self.logo, lay(logo={"opacity": 50})["logo"], "color", "top_left", 35)
         mid = out.getpixel(((l + r) // 2, (t + b) // 2))
-        self.assertTrue(all(min(BLUE[i], 30 + 0) <= mid[i] <= max(BLUE[i], 80) or True for i in range(3)))
-        self.assertNotEqual(mid, (30, 80, 60))                                  # half transparent: mixed with the photo
+        self.assertNotEqual(mid, (30, 80, 60))                                   # half transparent: mixed with the photo
         self.assertNotEqual(mid, BLUE)
-        wide = Image.new("RGB", (3000, 300), BLUE)                              # a very flat photo: height cap 30%
-        _, (l2, t2, r2, b2) = images.apply_logo(wide, self.logo, position="top_left", width_pct=60, opacity=100,
-                                                margin_pct=3.5, mode="color")
+        wide = Image.new("RGB", (3000, 300), BLUE)                               # a very flat photo: height cap 30%
+        _, (l2, t2, r2, b2) = layout.draw_logo(wide, self.logo, lay(logo={"w": 60})["logo"], "color", "top_left", 10)
         self.assertLessEqual(b2 - t2, 91)
 
     def test_white_mode_draws_white_with_a_shadow(self):
-        out, (l, t, r, b) = images.apply_logo(self.base, self.logo, position="top_left", width_pct=30, opacity=100,
-                                              margin_pct=3.5, mode="white")
+        out, (l, t, r, b) = layout.draw_logo(self.base, self.logo, lay()["logo"], "white", "top_left", 35)
         self.assertEqual(out.getpixel(((l + r) // 2, (t + b) // 2)), (255, 255, 255))
         self.assertTrue(differs(out, self.base, (l - 10, t - 10, r + 10, b + 10)))   # shadow spreads a little around it
 
     def test_code_keeps_clear_of_the_logo(self):
-        """Logo and code in the same corner: the code moves above (bottom) or below (top) the logo."""
-        for pos, rules_pos in (("bottom_right", "bottom_right"), ("top_left", "top_left")):
-            out = images._compose(self.base, "V3-45-TC-01", RULES, rules_pos, spec(self.logo, "color", pos, 30))
-            logo_box = images.apply_logo(self.base, self.logo, position=pos, width_pct=30, opacity=100,
-                                         margin_pct=3.5, mode="color")[1]
-            white = Image.eval(out.convert("L"), lambda v: 255 if v > 245 else 0).getbbox()      # the code text
-            self.assertIsNotNone(white, pos)
-            if pos.startswith("bottom"):
-                self.assertLessEqual(white[3], logo_box[1], pos)
-            else:
-                self.assertGreaterEqual(white[1], logo_box[3], pos)
+        """Logo and code asked for the same place: the code moves just above (lower half) or below (upper half)."""
+        for y, below in ((0.9, False), (0.1, True)):
+            conf = lay(logo={"mode": "color", "x": 0.5, "y": y, "w": 30}, code={"x": 0.5, "y": y, "rule": False})
+            out = layout.render(self.base, "V3-LL-9001", conf, self.logo)
+            logo_box = layout.draw_logo(self.base, self.logo, conf["logo"], "color", None, 35)[1]
+            white = white_bbox(out)
+            self.assertIsNotNone(white, y)
+            self.assertTrue((white[1] >= logo_box[3]) if below else (white[3] <= logo_box[1]), (y, white, logo_box))
             self.assertTrue(0 <= white[1] and white[3] <= self.base.height)
             self.assertEqual(out.getpixel(((logo_box[0] + logo_box[2]) // 2, (logo_box[1] + logo_box[3]) // 2)), (30, 80, 60))
 
-    def test_code_stays_where_it_is_when_far_from_the_logo(self):
-        far = images._compose(self.base, "V3-45-TC-01", RULES, "bottom_right", spec(self.logo, "color", "top_left", 30))
-        alone = images._compose(self.base, "V3-45-TC-01", RULES, "bottom_right", None)
-        self.assertEqual(Image.eval(far.convert("L"), lambda v: 255 if v > 245 else 0).getbbox(),
-                         Image.eval(alone.convert("L"), lambda v: 255 if v > 245 else 0).getbbox())
+    def test_code_styles_draw_around_the_chosen_centre(self):
+        for style in ("text", "pill", "tag"):
+            conf = lay(code={"style": style, "x": 0.4, "y": 0.3, "size": 6})
+            out = layout.render(self.base, "V3-LL-9001", conf, None)
+            l, t, r, b = ImageChops_diff_box(out, self.base)
+            self.assertTrue(l < 400 < r and t < 450 < b, (style, (l, t, r, b)))
+            self.assertTrue(l >= 0 and t >= 0 and r <= 1000 and b <= 1500, style)
+        pill = layout.render(self.base, "V3-LL-9001", lay(code={"style": "pill", "x": 0.4, "y": 0.3}), None)
+        text = layout.render(self.base, "V3-LL-9001", lay(code={"style": "text", "x": 0.4, "y": 0.3}), None)
+        self.assertNotEqual(ImageChops_diff_box(pill, self.base), ImageChops_diff_box(text, self.base))   # a pill is bigger than bare text
+
+    def test_corner_override_and_long_code_shrinks(self):
+        out = layout.render(Image.new("RGB", (300, 600), "black"), "MIX-45-TT-01-EXTRA-LONG", lay(), None, corner="top_left")
+        l, t, r, b = white_bbox(out)
+        self.assertLess(t, 60)
+        self.assertLessEqual(r, 300)                                             # still fits the narrow photo
+
+    def test_switches_and_photo_choices(self):
+        plain = layout.render(self.base, "V3-LL-9001", lay(logo={"on": False}, code={"on": False}), self.logo)
+        self.assertEqual(ImageChops_diff_box(plain, self.base), None)            # both off: nothing drawn
+        no_code = layout.render(self.base, "V3-LL-9001", lay(code={"on": False}), self.logo)
+        self.assertEqual(no_code.getpixel((815, 1297)), (255, 255, 255))
+        self.assertIsNone(white_bbox(layout.render(self.base, "V3-LL-9001", lay(code={"on": False}), None)))   # no logo file: no logo
+        no_logo = layout.render(self.base, "V3-LL-9001", lay(), self.logo, mode="none")                          # this photo: no logo
+        self.assertEqual(no_logo.getpixel((815, 1297)), BLUE)
+        on_again = layout.render(self.base, "V3-LL-9001", lay(logo={"on": False}), self.logo, mode="color")     # this photo: logo on
+        self.assertEqual(on_again.getpixel((815, 1297)), (30, 80, 60))
+        stamped_off = layout.render(self.base, "V3-LL-9001", lay(), self.logo, enabled=False)                    # collection stamp off
+        self.assertEqual(stamped_off.getpixel((815, 1297)), (255, 255, 255))
+        self.assertIsNone(white_bbox(stamped_off.crop((0, 1380, 1000, 1500))))                                  # ... and no code
+
+
+def ImageChops_diff_box(a, b):
+    from PIL import ImageChops
+    return ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox()
 
 
 class Stored(unittest.TestCase):
+    AT_LOGO = (489, 692)                    # centre of the default logo on a 600 x 800 photo
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -153,58 +202,66 @@ class Stored(unittest.TestCase):
     def row(self, no=1):
         return self.conn.execute("SELECT * FROM photo WHERE photo_no = ?", (no,)).fetchone()
 
-    def test_default_is_no_logo_and_choices_are_stored_only_when_different(self):
-        images.add_photo(self.conn, self.pid, self.src, self.root)                                  # default: none
-        self.assertEqual(self.stamped().getpixel((100, 60)), BLUE)
-        images.add_photo(self.conn, self.pid, self.src, self.root, logo="none", logo_position="top_left")
+    def test_default_logo_follows_the_layout_and_choices_are_stored_only_when_different(self):
+        images.add_photo(self.conn, self.pid, self.src, self.root)                                  # default: white logo, bottom right
+        self.assertEqual(self.stamped().getpixel(self.AT_LOGO), (255, 255, 255))
+        images.add_photo(self.conn, self.pid, self.src, self.root, logo="white", logo_position="bottom_right")
         self.assertEqual((self.row(2)["logo"], self.row(2)["logo_position"]), (None, None))      # equals default: NULL
-        images.add_photo(self.conn, self.pid, self.src, self.root, logo="white", logo_position="top_right")
-        self.assertEqual((self.row(3)["logo"], self.row(3)["logo_position"]), ("white", "top_right"))
+        images.add_photo(self.conn, self.pid, self.src, self.root, logo="color", logo_position="top_left")
+        self.assertEqual((self.row(3)["logo"], self.row(3)["logo_position"]), ("color", "top_left"))
         with self.stamped(3) as im:
-            self.assertTrue(differs(im, Image.new("RGB", im.size, BLUE), (350, 10, 590, 90)))    # logo at the top right
-            self.assertEqual(im.getpixel((100, 40)), BLUE)                                        # nothing at the top left
+            self.assertLess(im.getpixel((111, 57))[2], 120)                                         # dark green logo at the top left
+            self.assertEqual(im.getpixel(self.AT_LOGO), BLUE)                                       # nothing at the default place
 
-    def test_default_mode_applies_to_new_photos_and_can_be_overridden(self):
-        settings.save_logo_config(self.conn, "color", "top_left", 30, 100)
+    def test_layout_without_logo_means_new_photos_have_none_and_can_opt_in(self):
+        self.assertEqual(layout.save(self.conn, {"logo": {"on": False}}), [])
         images.add_photo(self.conn, self.pid, self.src, self.root)
-        self.assertIsNone(self.row(1)["logo"])                                                      # follows the default
-        self.assertNotEqual(self.stamped(1).getpixel((100, 60)), BLUE)
-        images.add_photo(self.conn, self.pid, self.src, self.root, logo="none")
-        self.assertEqual(self.row(2)["logo"], "none")                                              # explicit override
-        self.assertEqual(self.stamped(2).getpixel((100, 60)), BLUE)
+        self.assertIsNone(self.row(1)["logo"])                                                      # follows the layout
+        self.assertEqual(self.stamped(1).getpixel(self.AT_LOGO), BLUE)
+        images.add_photo(self.conn, self.pid, self.src, self.root, logo="white")
+        self.assertEqual(self.row(2)["logo"], "white")                                             # explicit override
+        self.assertEqual(self.stamped(2).getpixel(self.AT_LOGO), (255, 255, 255))
 
     def test_bad_values_and_failures_leave_nothing_behind(self):
         for kw in ({"logo": "pink"}, {"logo_position": "middle"}, {"stamp_position": "middle"}):
             with self.assertRaises(ValueError):
                 images.add_photo(self.conn, self.pid, self.src, self.root, **kw)
-        with mock.patch.object(images, "stamp", side_effect=RuntimeError("disk full")):
+        with mock.patch.object(images, "_compose", side_effect=RuntimeError("disk full")):
             with self.assertRaises(RuntimeError):
                 images.add_photo(self.conn, self.pid, self.src, self.root)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM photo").fetchone()[0], 0)
         self.assertEqual([p.name for p in self.root.rglob("*") if p.is_file() and "_assets" not in p.parts], [])
 
     def test_missing_logo_file_never_breaks_a_photo(self):
-        settings.save_logo_config(self.conn, "color", "top_left", 30, 100)
         images.remove_logo(self.root)
-        images.add_photo(self.conn, self.pid, self.src, self.root)                                  # mode on, file gone
-        self.assertEqual(self.stamped().getpixel((100, 60)), BLUE)
+        images.add_photo(self.conn, self.pid, self.src, self.root)                                  # layout wants a logo, file gone
+        self.assertEqual(self.stamped().getpixel(self.AT_LOGO), BLUE)
         self.assertTrue((self.root / "_trash" / "_assets").is_dir())                               # kept, not erased
 
     def test_restyle_redraws_from_the_original(self):
         images.add_photo(self.conn, self.pid, self.src, self.root)
         pid = self.row()["id"]
         self.assertFalse(images.restyle(self.conn, self.root, pid))                                 # nothing to change
-        self.assertTrue(images.restyle(self.conn, self.root, pid, logo="color"))
-        self.assertNotEqual(self.stamped().getpixel((100, 60)), BLUE)
-        self.assertEqual(self.row()["logo"], "color")
         self.assertTrue(images.restyle(self.conn, self.root, pid, logo="none"))
-        self.assertEqual(self.stamped().getpixel((100, 60)), BLUE)
+        self.assertEqual(self.stamped().getpixel(self.AT_LOGO), BLUE)
+        self.assertEqual(self.row()["logo"], "none")
+        self.assertTrue(images.restyle(self.conn, self.root, pid, logo="white"))
+        self.assertEqual(self.stamped().getpixel(self.AT_LOGO), (255, 255, 255))
         self.assertIsNone(self.row()["logo"])                                                        # back to default: NULL
         self.assertTrue(images.restyle(self.conn, self.root, pid, force=True))                       # force redraws anyway
         for bad in ({"logo": "pink"}, {"logo_position": "x"}, {"stamp_position": "x"}):
             with self.assertRaises(ValueError):
                 images.restyle(self.conn, self.root, pid, **bad)
         self.assertEqual(images.sha256_file(self.root / self.row()["original_path"]), images.sha256_file(self.src))
+
+    def test_changing_the_layout_changes_a_photo_only_when_it_is_redrawn(self):
+        images.add_photo(self.conn, self.pid, self.src, self.root)
+        pid = self.row()["id"]
+        layout.save(self.conn, {"logo": {"x": 0.2, "y": 0.1, "mode": "color"}})
+        self.assertEqual(self.stamped().getpixel(self.AT_LOGO), (255, 255, 255))                   # old picture untouched
+        self.assertTrue(images.restyle(self.conn, self.root, pid, force=True))
+        self.assertEqual(self.stamped().getpixel(self.AT_LOGO), BLUE)                              # logo moved away
+        self.assertLess(self.stamped().getpixel((120, 80))[2], 120)                                 # ... to the new place, in colour
 
     def test_restamp_still_works_and_keeps_the_logo_choice(self):
         images.add_photo(self.conn, self.pid, self.src, self.root, logo="color")
@@ -215,7 +272,6 @@ class Stored(unittest.TestCase):
         for _ in range(3):
             images.add_photo(self.conn, self.pid, self.src, self.root)
         self.conn.execute("UPDATE photo SET manual_stamp = 1 WHERE photo_no = 3")                  # hand-made: never touched
-        settings.save_logo_config(self.conn, "color", "top_left", 30, 100)
         path = Path(self.tmp.name) / "job.db"
         job_conn = db.connect(path)
         db.migrate(job_conn)
@@ -230,12 +286,40 @@ class Stored(unittest.TestCase):
         self.assertEqual(fake.call_count, 0)
         self.assertIsNotNone(rerender.status()["finished"])
 
+    def test_server_start_redraws_pictures_whose_look_is_out_of_date(self):
+        path = Path(self.tmp.name) / "kho.db"
+        c = db.connect(path)
+        db.migrate(c)
+        pid, code = db.create_arrangement(c, [("V3", 1, 3)], "TC")
+        images.add_photo(c, pid, self.src, self.root)
+        c.execute("DELETE FROM setting WHERE key = 'layout_applied'")
+        stale = Image.open(self.root / f"co_ma/{code}_1.jpg").convert("RGB")
+        layout.save(c, {"logo": {"x": 0.2, "y": 0.1, "mode": "color"}})                           # changed while the server was off
+        c.close()
+
+        def wait():
+            for _ in range(200):
+                if not rerender.status()["running"]:
+                    break
+                time.sleep(0.05)
+
+        self.assertTrue(rerender.start_if_stale(path, self.root))
+        wait()
+        fresh = Image.open(self.root / f"co_ma/{code}_1.jpg").convert("RGB")
+        self.assertEqual(stale.getpixel((120, 80)), BLUE)
+        self.assertLess(fresh.getpixel((120, 80))[2], 120)                                         # logo now at its new place
+        self.assertFalse(rerender.start_if_stale(path, self.root))                                 # up to date: nothing to do
+        c = db.connect(path)
+        layout.save(c, {"code": {"style": "pill"}})
+        c.close()
+        self.assertTrue(rerender.start_if_stale(path, self.root))                                  # layout changed again
+        wait()
+
     def test_rerender_only_one_job_at_a_time_and_errors_are_reported(self):
         path = Path(self.tmp.name) / "job2.db"
         c = db.connect(path)
         db.migrate(c)
         pid, _ = db.create_arrangement(c, [("V3", 1, 3)], "TC")
-        images.save_logo(self.root, Path(self.tmp.name) / "logo.png")
         for _ in range(2):
             images.add_photo(c, pid, self.src, self.root)
         c.close()
@@ -261,25 +345,44 @@ class Stored(unittest.TestCase):
         self.assertIn("original missing", st["errors"][0])
 
 
-class Settings(unittest.TestCase):
+class LayoutSettings(unittest.TestCase):
     def setUp(self):
         self.conn = db.connect(":memory:")
         db.migrate(self.conn)
         self.addCleanup(self.conn.close)
 
-    def test_defaults_and_validation(self):
-        self.assertEqual(settings.logo_config(self.conn), {"mode": "none", "position": "top_left", "width_pct": 22, "opacity": 90})
-        for args in (("x", "top_left", 20, 90), ("color", "x", 20, 90), ("color", "top_left", 4, 90), ("color", "top_left", 61, 90),
-                     ("color", "top_left", 20, 9), ("color", "top_left", "abc", 90)):
-            self.assertTrue(settings.save_logo_config(self.conn, *args), args)
-        self.assertEqual(settings.logo_config(self.conn)["mode"], "none")                           # nothing was written
-        self.assertEqual(settings.save_logo_config(self.conn, "white", "bottom_center", "35", "80"), [])
-        self.assertEqual(settings.logo_config(self.conn), {"mode": "white", "position": "bottom_center", "width_pct": 35, "opacity": 80})
+    def test_default_is_style_5_and_nothing_stored_means_default(self):
+        self.assertEqual(layout.load(self.conn), layout.DEFAULT)
+        d = layout.defaults(self.conn)
+        self.assertEqual(d, {"mode": "white", "position": "bottom_right", "corner": "bottom_right"})
 
-    def test_garbage_in_the_table_falls_back(self):
-        for k, v in (("logo_default", "x"), ("logo_position", "y"), ("logo_width_pct", "wide"), ("logo_opacity", "999")):
-            settings.put(self.conn, k, v)
-        self.assertEqual(settings.logo_config(self.conn), {"mode": "none", "position": "top_left", "width_pct": 22, "opacity": 100})
+    def test_validation_stores_nothing_when_anything_is_wrong(self):
+        bad = [{"logo": {"w": 99}}, {"logo": {"w": "wide"}}, {"logo": {"opacity": 5}}, {"logo": {"mode": "pink"}},
+               {"logo": {"x": 1.5}}, {"code": {"style": "neon"}}, {"code": {"size": 40}}, {"code": {"color": "red"}},
+               {"code": {"accent": "#12"}}]
+        for raw in bad:
+            self.assertTrue(layout.save(self.conn, raw), raw)
+        self.assertEqual(layout.load(self.conn), layout.DEFAULT)                                     # nothing was written
+
+    def test_save_load_roundtrip_and_partial_layouts_fill_in_the_defaults(self):
+        self.assertEqual(layout.save(self.conn, {"logo": {"x": 0.2, "y": 0.1, "w": 35, "mode": "color"}, "code": {"style": "pill", "size": 6.5}}), [])
+        got = layout.load(self.conn)
+        self.assertEqual((got["logo"]["x"], got["logo"]["w"], got["logo"]["mode"]), (0.2, 35, "color"))
+        self.assertEqual((got["code"]["style"], got["code"]["size"], got["code"]["accent"]), ("pill", 6.5, "#ceb070"))   # accent: default
+        self.assertEqual(layout.defaults(self.conn), {"mode": "color", "position": "top_left", "corner": "bottom_right"})
+
+    def test_garbage_in_the_table_falls_back_and_unknown_keys_are_ignored(self):
+        for text in ("not json", "[1,2]", '{"logo": {"w": 999}}', "null"):
+            settings.put(self.conn, "layout", text)
+            self.assertEqual(layout.load(self.conn), layout.DEFAULT, text)
+        out, errors = layout.clean({"logo": {"evil": 1}, "other": 2})
+        self.assertEqual((out, errors), (layout.DEFAULT, []))
+
+    def test_nearest_slot_and_corner(self):
+        self.assertEqual(layout.nearest_slot(0.1, 0.1), "top_left")
+        self.assertEqual(layout.nearest_slot(0.5, 0.9), "bottom_center")
+        self.assertEqual(layout.nearest_slot(0.9, 0.4), "top_right")
+        self.assertEqual(layout.nearest_corner(0.3, 0.7), "bottom_left")
 
 
 class Web(unittest.TestCase):
@@ -301,7 +404,8 @@ class Web(unittest.TestCase):
         page = self.client.get("/cau-hinh-anh")
         self.assertEqual(page.status_code, 200)
         self.assertIn("Chưa có logo", page.text)
-        self.assertNotIn('id="logoform"', page.text)                                                 # no settings without a logo
+        self.assertIn('id="editor"', page.text)                                                      # the code can be laid out without a logo
+        self.assertIn('data-has-logo="0"', page.text)
         self.assertEqual(self.client.get("/cau-hinh-anh/logo.png").status_code, 404)
 
         bad = self.upload(b"not an image", "logo.png")
@@ -314,24 +418,34 @@ class Web(unittest.TestCase):
 
         ok = self.upload(file_bytes(white_logo_jpg(), "JPEG"), "logo.jpg", "image/jpeg")
         self.assertEqual((ok.status_code, ok.headers["location"]), (303, "/cau-hinh-anh?saved=logo"))
-        page = self.client.get("/cau-hinh-anh").text
-        self.assertIn('id="logoform"', page)
-        self.assertIn("không ghép", page.lower())
+        self.assertIn('data-has-logo="1"', self.client.get("/cau-hinh-anh").text)
         self.assertEqual(self.client.get("/cau-hinh-anh/logo.png").headers["content-type"], "image/png")
 
-        plain = self.client.get("/cau-hinh-anh/xem-truoc", params={"mode": "color", "position": "top_left", "width": 30, "opacity": 100})
-        self.assertEqual((plain.status_code, plain.headers["content-type"]), (200, "image/jpeg"))
-        with_logo = Image.open(io.BytesIO(plain.content)).convert("RGB")
-        none = Image.open(io.BytesIO(self.client.get("/cau-hinh-anh/xem-truoc", params={"mode": "none"}).content)).convert("RGB")
-        self.assertTrue(differs(with_logo, none, (0, 0, 200, 100)))                                  # logo shows only when asked
+        for shape, size in (("doc", (667, 1000)), ("vuong", (800, 800)), ("ngang", (1000, 667)), ("zzz", (667, 1000))):
+            r = self.client.get("/cau-hinh-anh/mau.jpg", params={"shape": shape})
+            self.assertEqual((r.status_code, r.headers["content-type"]), (200, "image/jpeg"))
+            self.assertEqual(Image.open(io.BytesIO(r.content)).size, size, shape)
 
-        for data in ({"mode": "x", "position": "top_left", "width": 20, "opacity": 90},
-                     {"mode": "color", "position": "top_left", "width": 99, "opacity": 90}):
-            self.assertEqual(self.client.post("/cau-hinh-anh/luu", data=data).status_code, 422)
-        done = self.client.post("/cau-hinh-anh/luu", data={"mode": "color", "position": "top_right", "width": 25, "opacity": 80},
-                                follow_redirects=False)
-        self.assertEqual(done.status_code, 303)
-        self.assertEqual(settings.logo_config(self.conn)["position"], "top_right")
+        def preview(**lay):
+            r = self.client.get("/cau-hinh-anh/xem-truoc", params={"l": json.dumps(lay)} if lay else {})
+            self.assertEqual((r.status_code, r.headers["content-type"]), (200, "image/jpeg"))
+            return Image.open(io.BytesIO(r.content)).convert("RGB")
+
+        with_logo, without = preview(), preview(logo={"on": False}, code={"on": False})
+        self.assertTrue(differs(with_logo, without, (400, 800, 660, 1000)))                           # logo and code show only when asked
+        self.assertEqual(self.client.get("/cau-hinh-anh/xem-truoc", params={"l": json.dumps({"logo": {"w": 99}})}).status_code, 422)
+        self.assertEqual(self.client.get("/cau-hinh-anh/xem-truoc", params={"l": "not json"}).status_code, 200)   # falls back to the saved layout
+
+        for body in ({"logo": {"w": 99}}, {"logo": {"mode": "x"}}, {"code": {"style": "neon"}}, {"code": {"color": "red"}}):
+            r = self.client.post("/cau-hinh-anh/luu", json=body)
+            self.assertEqual(r.status_code, 422, body)
+            self.assertTrue(r.json()["errors"])
+        self.assertEqual(self.client.post("/cau-hinh-anh/luu", content=b"{oops", headers={"content-type": "application/json"}).status_code, 422)
+        done = self.client.post("/cau-hinh-anh/luu", json={"logo": {"x": 0.25, "y": 0.1, "w": 28}, "code": {"style": "pill"}})
+        self.assertEqual((done.status_code, done.json()), (200, {"ok": True}))
+        saved = layout.load(self.conn)
+        self.assertEqual((saved["logo"]["x"], saved["logo"]["w"], saved["code"]["style"]), (0.25, 28, "pill"))
+        self.assertIn('"pill"', self.client.get("/cau-hinh-anh").text)                                # the page opens with the saved layout
 
         self.assertEqual(self.client.post("/cau-hinh-anh/logo/xoa", follow_redirects=False).status_code, 303)
         self.assertEqual(self.client.get("/cau-hinh-anh/logo.png").status_code, 404)
@@ -356,7 +470,7 @@ class Web(unittest.TestCase):
                 "logo_mode": ["color", "none", "bogus"], "logo_pos": ["top_right", "top_left", "top_left"], "main": "0"}
         self.assertEqual(self.client.post("/them", data=data, files=files, follow_redirects=False).status_code, 303)
         rows = [tuple(r) for r in self.conn.execute("SELECT logo, logo_position FROM photo ORDER BY photo_no")]
-        self.assertEqual(rows, [("color", "top_right"), (None, None), (None, None)])               # default = none; unknown ignored
+        self.assertEqual(rows, [("color", "top_right"), ("none", "top_left"), (None, "top_left")])   # default = white, bottom right; unknown mode ignored
 
     def test_edit_form_changes_the_logo_on_an_existing_photo(self):
         self.upload(file_bytes(transparent_logo_png(), "PNG"))
@@ -364,23 +478,22 @@ class Web(unittest.TestCase):
         images.add_photo(self.conn, pid, self.src, self.photos)
         ph = self.conn.execute("SELECT id FROM photo").fetchone()[0]
         base = {"photo_id": [str(ph)], "main": str(ph)}
-        r = self.client.post(f"/p/{pid}/sua", data={**base, "logo_existing": ["white"], "logo_pos_existing": ["top_left"]},
+        r = self.client.post(f"/p/{pid}/sua", data={**base, "logo_existing": ["color"], "logo_pos_existing": ["top_left"]},
                              follow_redirects=False)
         self.assertEqual(r.status_code, 303)
-        self.assertEqual(self.conn.execute("SELECT logo FROM photo").fetchone()[0], "white")
+        self.assertEqual(self.conn.execute("SELECT logo FROM photo").fetchone()[0], "color")
         with Image.open(self.photos / f"co_ma/{code}_1.jpg") as im:
-            px = im.convert("RGB").getpixel((90, 50))
-            self.assertGreater(min(px), 215)                                                          # white at 90% opacity over blue
+            self.assertLess(im.convert("RGB").getpixel((111, 57))[2], 120)                            # dark green logo, top left
         self.client.post(f"/p/{pid}/sua", data={**base, "logo_existing": ["bogus"], "logo_pos_existing": ["nowhere"]})   # ignored
-        self.assertEqual(self.conn.execute("SELECT logo FROM photo").fetchone()[0], "white")
+        self.assertEqual(self.conn.execute("SELECT logo FROM photo").fetchone()[0], "color")
 
     def test_apply_job_and_progress_endpoints(self):
         self.upload(file_bytes(transparent_logo_png(), "PNG"))
         pid, code = db.create_arrangement(self.conn, [("V3", 1, 3)], "TC")
         images.add_photo(self.conn, pid, self.src, self.photos)
-        self.client.post("/cau-hinh-anh/luu", data={"mode": "color", "position": "top_left", "width": 30, "opacity": 100})
+        self.client.post("/cau-hinh-anh/luu", json={"logo": {"x": 0.2, "y": 0.1, "mode": "color"}})
         with Image.open(self.photos / f"co_ma/{code}_1.jpg") as im:
-            self.assertEqual(im.convert("RGB").getpixel((90, 50)), BLUE)                            # old photo: still without logo
+            self.assertEqual(im.convert("RGB").getpixel((120, 80)), BLUE)                            # old photo: logo not moved yet
         self.assertEqual(self.client.post("/cau-hinh-anh/ap-dung", follow_redirects=False).status_code, 303)
         for _ in range(100):
             st = self.client.get("/cau-hinh-anh/tien-do").json()
@@ -389,7 +502,7 @@ class Web(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual((st["done"], st["total"], st["errors"]), (1, 1, []))
         with Image.open(self.photos / f"co_ma/{code}_1.jpg") as im:
-            self.assertNotEqual(im.convert("RGB").getpixel((90, 50)), BLUE)                          # redrawn with the logo
+            self.assertLess(im.convert("RGB").getpixel((120, 80))[2], 120)                           # redrawn: logo at its new place
 
 
 if __name__ == "__main__":

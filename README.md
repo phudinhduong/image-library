@@ -65,6 +65,10 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 2. `.venv\Scripts\pip install -r requirements.txt`
 3. Bật lại: `Start-ScheduledTask KhoAnhLan-Server`. Cấu trúc CSDL tự nâng cấp khi khởi động; nên chạy `scriptsackup.bat` trước.
 
+### Mật khẩu chủ
+
+Bấm đúp `scripts\dat_mat_khau.bat` để đặt (hoặc đổi) mật khẩu. Sau đó các trang `/cau-hinh-*`, `/danh-muc`, `/he-thong`, việc **xóa ảnh** và **ẩn mẫu** cần đăng nhập ở `/dang-nhap` (nhớ 30 ngày). Tra cứu, thêm và sửa giá thì nhân viên không cần đăng nhập. Chưa đặt mật khẩu thì mọi trang mở như trước. Mọi thay đổi trên mẫu được ghi lại và hiện ở cuối trang sửa.
+
 ## 6. Các màn hình
 
 | Địa chỉ | Việc |
@@ -74,20 +78,21 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 | `/p/<id>/sua` | Sửa mẫu và ảnh (đổi ảnh chính, góc chèn mã, xóa, thêm) |
 | `/danh-muc` | Thêm hoặc ẩn kiểu trồng, loại chậu (mã không đổi và không xóa được) |
 | `/gui-loat` | Gửi loạt: các mẫu đã tick ở trang tra cứu, chép tất cả mô tả, tải ZIP, gửi nhiều ảnh |
-| `/cau-hinh-anh` | Logo cửa hàng ghép lên ảnh gửi khách: tải logo, mặc định, vị trí, cỡ, độ đậm, vẽ lại ảnh đã có |
+| `/cau-hinh-anh` | Logo và mã trên ảnh gửi khách: tải logo, kéo thả đặt chỗ và đổi cỡ, kiểu mã, màu, vẽ lại ảnh đã có |
 | `/cau-hinh-api` | Khóa API cho chương trình ngoài (Javis), chọn quyền đọc, sửa mẫu mô tả gửi kèm ảnh |
 | `/he-thong` | Địa chỉ cho nhân viên, bản sao lưu, dung lượng |
 | `/huong-dan` | Hướng dẫn nhân viên (nội dung từ `docs/huong-dan-nhan-vien.md`) |
 
-## 7. Logo trên ảnh
+## 7. Logo và mã trên ảnh
 
-Trang `/cau-hinh-anh` (link **Logo** ở chân trang):
-1. Tải logo (PNG nền trong suốt là tốt nhất; JPG hoặc WEBP nền trắng thì nền trắng tự thành trong suốt). Phần trống quanh logo tự được cắt.
-2. Chọn mặc định cho ảnh mới: **Không ghép** (mặc định), **Logo màu**, hoặc **Logo trắng** (cho ảnh nền tối, có bóng mờ để đọc được). Chọn vị trí (6 chỗ), cỡ (% chiều rộng ảnh) và độ đậm. Ảnh xem trước thay đổi ngay khi chỉnh.
-3. Mỗi ảnh còn chọn riêng được ở form **Thêm** và **Sửa** (ô *Logo* và *Vị trí logo*, hiện khi đã có logo).
-4. Đổi mặc định thì chỉ ảnh mới theo. Muốn ảnh đã có đổi theo, bấm **Áp dụng lại cho mọi ảnh** (vẽ lại từ file gốc, khoảng 0,5 giây mỗi ảnh, chạy nền).
+Trang `/cau-hinh-anh` (link **Logo** ở chân trang). Mặc định là **kiểu 5**: logo trắng ở góc dưới phải, một đường kẻ vàng, mã ngay bên dưới.
+1. Tải logo (PNG nền trong suốt là tốt nhất; JPG hoặc WEBP nền trắng thì nền trắng tự thành trong suốt). Phần trống quanh logo tự được cắt. Chưa có logo thì ảnh chỉ có mã.
+2. **Kéo** logo hoặc mã trên ảnh mẫu để đặt chỗ, **kéo núm vàng** ở góc dưới phải để to hay nhỏ. Bấm vào khối rồi dùng phím mũi tên để nhích từng chút (Shift: nhích xa; `+` `-`: đổi cỡ). Khối tự bám lề, đường giữa và thẳng hàng với khối kia (giữ Alt để tắt). Có nút căn giữa, căn mã thẳng hàng với logo, ảnh mẫu dọc, vuông hoặc ngang. Ảnh **Bản thật** bên dưới vẽ đúng như ảnh gửi khách.
+3. Kiểu mã: *Chữ có đường kẻ vàng* (mặc định), *Viên thuốc* hoặc *Tem viền*; chỉnh cỡ chữ, màu chữ, màu nền, màu viền (mặc định là xanh rêu và vàng đồng của logo). Logo: trắng hoặc màu gốc, cỡ, độ đậm. **Về kiểu 5 mặc định** để quay lại.
+4. Bấm **Lưu bố cục**. Vị trí lưu theo tỉ lệ nên dùng được cho ảnh dọc, vuông, ngang. Chỉ ảnh thêm sau đó theo bố cục mới; muốn ảnh đã có đổi theo, bấm **Áp dụng lại cho mọi ảnh** (vẽ lại từ file gốc, khoảng 0,5 giây mỗi ảnh, chạy nền).
+5. Mỗi ảnh còn chọn riêng được ở form **Thêm** và **Sửa**: ô *Logo* (không logo, màu, trắng), *Vị trí logo* (6 chỗ) và *Vị trí mã* (4 góc). Không chọn thì ảnh theo bố cục chung.
 
-Lưu ý: ảnh studio đã có logo sẵn thì để **Không ghép**, kẻo bị hai logo. Mã sản phẩm tự né logo: cùng góc thì mã dịch lên trên hoặc xuống dưới logo. Ảnh gốc không bao giờ bị sửa; logo cũ khi thay hoặc xóa được giữ trong `photos\_trash\_assets`.
+Lưu ý: ảnh studio đã có logo sẵn thì bỏ tick **Ghép logo** (hoặc chọn *Không logo* cho từng ảnh), kẻo bị hai logo. Hai khối chồng lên nhau thì mã dịch lên trên hoặc xuống dưới logo. Ảnh gốc không bao giờ bị sửa; logo cũ khi thay hoặc xóa được giữ trong `photos\_trash\_assets`. Bố cục lưu ở bảng `setting` (khóa `layout`, JSON), mã xem `app/layout.py`.
 
 ## 8. API cho AI (Javis) ở ngoài cửa hàng
 
@@ -108,3 +113,13 @@ Lưu ý: ảnh studio đã có logo sẵn thì để **Không ghép**, kẻo b�
 Biến môi trường: `KHO_DB`, `KHO_PHOTOS`, `KHO_HOST`, `KHO_PORT`. Chưa có đăng nhập: ai vào được địa chỉ đều tra cứu, thêm và sửa được, nên **không mở cổng 8000 ra internet**.
 
 Hướng dẫn cho nhân viên: [docs/huong-dan-nhan-vien.md](docs/huong-dan-nhan-vien.md).
+
+### Thêm ở Đợt 3
+
+| Địa chỉ | Việc |
+|---|---|
+| `/` | Sắp xếp (mới nhất, giá tăng, giá giảm), lọc theo thẻ, số cây, số vòi. Ô tìm khớp cả ghi chú và loại chậu |
+| `/p/{id}/sua` | Gắn thẻ theo dịp (Tết, Khai trương, Sinh nhật, Chia buồn, hoặc thẻ mới) |
+| `/gia-hang-loat` | (chủ) Tick mẫu, Gửi loạt, "Sửa giá các mẫu này": đặt giá mới hoặc tăng giảm %, xem trước rồi áp dụng |
+| `/thung-rac` | (chủ) Khôi phục ảnh đã xóa, xóa hẳn ảnh quá 30 ngày |
+| `/xuat-csv` | (chủ) Tải danh sách mẫu, mở bằng Excel |

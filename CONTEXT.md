@@ -3,7 +3,51 @@
 > File này là **nguồn context duy nhất** để tiếp tục dự án ở session/máy khác.
 > Session mới: đọc hết file này trước khi làm. Cập nhật mục **Trạng thái** và **Nhật ký quyết định** sau mỗi phiên.
 
-Cập nhật lần cuối: 2026-11-10
+Cập nhật lần cuối: 2026-11-13 (đọc **mục 0** trước; các mục 1 đến 8 là thiết kế và bối cảnh, mục 10 là nhật ký quyết định theo thời gian)
+
+---
+
+## 0. Bàn giao nhanh (đọc trước)
+
+**Trạng thái (2026-11-13).** Ứng dụng web đã chạy thật trên máy cửa hàng (Windows, thư mục `D:\image-library`), địa chỉ nhân viên `http://192.168.104.2:8000`, chạy qua tác vụ Windows `KhoAnhLan-Server`. Dữ liệu thật mới có 1 mẫu `V3-9-LL-01` và 1 ảnh (ảnh có thiệp tên khách nên đang là "chỉ nội bộ", chưa gửi khách được). Git: 3 commit, mới nhất `e5cb247`, chưa có remote. 144 test qua. Schema phiên bản 6 (`app/migrations/`). Logo và mã trên ảnh theo bố cục chỉnh kéo thả ở `/cau-hinh-anh` (mặc định kiểu 5, xem nhật ký 2026-11-16).
+
+**Đã làm:** tra cứu và lọc (tìm không dấu được), chi tiết mẫu (chép mô tả, gửi ảnh), thêm mẫu (xem trước mã, cảnh báo ảnh trùng, góc đặt mã và logo từng ảnh), sửa mẫu và ảnh, tạo bản mới từ mẫu cũ, danh mục sửa được (`/danh-muc`), Gửi loạt (`/gui-loat`: tick nhiều mẫu, chép mô tả, ZIP), logo tùy chọn (`/cau-hinh-anh`), API chỉ đọc có khóa cho AI (`/api/v1`, cấu hình ở `/cau-hinh-api`), trang Hệ thống, hướng dẫn nhân viên trong app (`/huong-dan`), sao lưu hằng đêm, khôi phục, watchdog (script xong và đã thử tay).
+
+**Cách làm việc ở repo này**
+- Chạy test: `.venv\Scripts\python -W ignore::ResourceWarning -m unittest` (Python 3.13 bản Microsoft Store). Mọi thay đổi có test.
+- Chạy tay server: `scripts\run_server.bat`. **Tắt server: `powershell -File scripts\stop_server.ps1`**, vì `Stop-ScheduledTask` không tắt tiến trình Python. Bật: `Start-ScheduledTask -TaskName KhoAnhLan-Server`.
+- Đưa bản mới lên server thật: `scripts\backup.bat`, `stop_server.ps1`, `Start-ScheduledTask`, rồi kiểm tra `/healthz` và các trang. Schema tự nâng cấp khi khởi động.
+- Quy ước: mã sản phẩm bất biến và không tái sử dụng; DB tên tiếng Anh, giao diện và tài liệu tiếng Việt; đổi schema bằng file `NNNN_*.sql` mới, không sửa file cũ; không cần thư viện mới nếu stdlib hoặc Pillow làm được.
+- Khi sửa file bằng script qua shell: ghi script Python vào file rồi chạy (shell từng làm hỏng `\n` và `\b`, ví dụ `data\backups` thành ký tự điều khiển). Các đoạn trích dẫn có dấu gạch ngược nên đặt trong file, không trong heredoc.
+- Dữ liệu thử: dùng bản sao trong thư mục tạm của session (cổng 8131, 8132...), không thử trên `data/`.
+
+**Quy tắc làm việc với chủ dự án**
+- AI **không tự chạy** script đổi cài đặt hệ thống (tác vụ nền, tường lửa, cài phần mềm). Viết `.bat` bấm đúp (tự xin quyền Admin, ghi `logs/install.log`), nhờ chủ chạy, rồi đọc log để kiểm tra bằng lệnh chỉ đọc.
+- Chỉ commit khi chủ đồng ý. Không đưa `data/`, `photos/`, `samples/`, `logs/`, `.venv/` lên git. Không đọc thư mục Downloads ngoài file chủ chỉ định.
+- Chủ muốn hướng dẫn **đơn giản, từng bước**, tiếng Việt, ví dụ cụ thể.
+
+**Việc chủ dự án cần làm (đang chặn hoặc nên làm)**
+1. Bấm đúp lại `scripts\cai_dat.bat` để đăng ký tác vụ **KhoAnhLan-Watchdog** (script đã xong và thử tay, chưa đăng ký).
+2. **Tailscale** cho AI Javis (chạy ngoài cửa hàng, mạng Docker 172.18.x, không tới được LAN): cài ở máy cửa hàng và máy Javis, bấm đúp `scripts\cai_dat_tailscale.bat`, tạo khóa ở `/cau-hinh-api`. Hướng dẫn: `docs/huong-dan-tailscale.md`. Không mở cổng 8000 ra internet (web nhân viên chưa có đăng nhập).
+3. **Sao lưu ra ngoài máy:** bản sao lưu đang nằm cùng ổ đĩa với dữ liệu. Cài Google Drive for Desktop (thư mục `photos\` và `data\backups\`, không đồng bộ trực tiếp `kho.db`) hoặc dùng ổ ngoài. Rủi ro lớn nhất còn lại.
+4. IP cố định cho máy trong router (hiện `192.168.104.2` nhận tự động), Python từ python.org thay bản Store, cân nhắc cài với `-Hidden`.
+5. Cho số liệu thật (mã hoa, vòi, số cây, chậu) của 2 mẫu TCDA cũ, hoặc bỏ chúng.
+6. Kho chậu: giá trong file Nghĩa Hưng là giá nhập hay giá bán, file nguồn Word hay Excel (câu hỏi 15 đến 18).
+
+**Việc tiếp theo cho AI, theo ưu tiên**
+1. **Gán mã ảnh cũ** (`import_old_photos.py` + màn hình Gán mã, gom nhóm trùng bằng dHash): cần biết ảnh cũ nằm ở đâu và bao nhiêu.
+2. **Kho chậu:** schema đã có (`pot_model`, `pot_price`, `pot_item`), chưa có dữ liệu, màn hình, hay chọn chậu cụ thể trong form hoa.
+3. **HTTPS** qua `tailscale serve` để nút "Gửi ảnh" chạy trên điện thoại.
+4. Góp ý chưa làm: nhật ký thay đổi hoặc đăng nhập, thùng rác khôi phục ảnh trên giao diện, cảnh báo hai người sửa cùng lúc, xóa hẳn mẫu nhập nhầm. Giai đoạn sau: đăng Facebook (R2 cho link ảnh công khai), website khách.
+
+**Điều chưa rõ hoặc cần nhớ**
+- Server từng tự tắt hai lần (log chỉ ghi `^C`), nguyên nhân chưa rõ, nghi cửa sổ thu nhỏ bị đóng; watchdog xử lý hậu quả. Chế độ mặc định chỉ tự bật khi có người đăng nhập Windows.
+- Ảnh studio của chủ **đã có logo "Lan Hà Thành" sẵn**: logo tùy chọn mặc định là Không ghép (ghép thêm sẽ thành hai logo), dùng cho ảnh nhân viên chụp bằng điện thoại.
+- Hệ số ×3 trong mã chỉ để giấu số lượng; mô tả gửi khách vẫn có số cây (chủ chọn giữ).
+- Wifi cửa hàng đang là mạng Public và máy có card Radmin VPN: luật tường lửa chỉ áp cho card Wi-Fi và mạng con. Thời gian trong DB là UTC.
+- Gửi Zalo: nhân viên kéo thả ảnh vào Zalo (chủ xác nhận đủ dùng); không tự động hóa tài khoản Zalo cá nhân.
+
+**Tài liệu:** `README.md` (cài đặt, vận hành, các màn hình), `docs/huong-dan-nhan-vien.md` (hiển thị ở `/huong-dan`), `docs/huong-dan-tailscale.md`.
 
 ---
 
@@ -111,7 +155,7 @@ Tham số quy tắc của một bộ (cột trong bảng `collection`; mỗi c�
 - Chỉ làm bộ `lan` trước nhưng schema đã có `collection`, để thêm bộ sau là thêm dữ liệu, không sửa code.
 - Quy tắc nào **không biểu diễn được bằng tham số** (ví dụ bố cục chèn mã khác hẳn, ghép logo riêng) thì viết một hàm riêng trong `images.py`, đăng ký theo `ma_bo`. Chỉ làm khi có yêu cầu thật.
 
-## 5. Kiến trúc giai đoạn 1 (đề xuất, chờ duyệt chi tiết)
+## 5. Kiến trúc giai đoạn 1 (đã triển khai; xem mục 0)
 
 | Thành phần | Lựa chọn |
 |---|---|
@@ -181,33 +225,34 @@ Sửa số cây hoặc loại hoa của một sản phẩm đã có = **tạo s�
 
 **Phân quyền tối thiểu:** 2 vai trò, `admin` (chủ) và `nhan_vien` (tra cứu, có thể thêm ảnh). Đăng nhập đơn giản bằng mật khẩu, session cookie.
 
-### Cấu trúc repo đề xuất
+### Cấu trúc repo (thực tế)
 
 ```
-kho-anh-lan/
+D:\image-library\
 ├── CONTEXT.md            ← file này
-├── README.md             ← cách cài và chạy
-├── pyproject.toml
+├── README.md             ← cài đặt, vận hành, các màn hình
+├── requirements.txt / requirements-dev.txt
 ├── app/
-│   ├── main.py           ← FastAPI
-│   ├── db.py             ← SQLite, migrate, sinh mã
-│   ├── migrations/       ← 0001_init.sql, 0002_seed.sql (nguồn sự thật của schema)
-│   ├── images.py         ← chuẩn hóa, chèn mã, thumbnail, hash
-│   ├── routes/           ← tra_cuu.py, them_moi.py, gan_ma.py, admin.py
-│   ├── templates/
-│   └── static/
-├── scripts/
-│   ├── import_old_photos.py
-│   ├── import_from_sheet.py   ← nhập dữ liệu từ Google Sheet hiện có
-│   └── regenerate_stamped.py
-├── assets/fonts/          ← font hỗ trợ tiếng Việt (DejaVu Sans Bold hoặc Be Vietnam Pro)
-├── data/                  ← (gitignore) kho.db
-└── photos/                ← (gitignore) goc/, co_ma/, thumb/
+│   ├── main.py           ← FastAPI: mọi đường dẫn
+│   ├── db.py             ← SQLite, migrate, sinh mã, sao lưu, khôi phục
+│   ├── migrations/       ← 0001 đến 0006 (nguồn sự thật của schema)
+│   ├── images.py         ← chuẩn hóa, chèn mã, logo, thumbnail, hash, vẽ lại
+│   ├── search.py         ← truy vấn tra cứu, dữ liệu mẫu
+│   ├── entry.py          ← đọc và kiểm tra form, lưu ảnh tạm
+│   ├── catalog.py, batch.py, api.py, settings.py, system.py, rerender.py
+│   ├── templates/, static/
+├── scripts/              ← run_server.bat, backup.bat, khoi_phuc.bat, stop_server.ps1, watchdog.ps1,
+│                           install_tasks.ps1 + cai_dat.bat, allow_tailscale.ps1 + cai_dat_tailscale.bat
+├── tests/                ← unittest, 138 test
+├── docs/                 ← hướng dẫn nhân viên, hướng dẫn Tailscale
+├── data/                 ← (gitignore) kho.db, backups/
+├── photos/               ← (gitignore) goc/, co_ma/, thumb/, _assets/logo.png, _trash/
+└── samples/, logs/, .venv/   ← (gitignore)
 ```
 
 `data/` và `photos/` **không commit** vì chứa ảnh khách và dữ liệu giá.
 
-## 6. Trạng thái hiện tại (tài sản đã có)
+## 6. Tài sản có từ trước khi viết code (Drive, Google Sheet)
 
 **Google Drive** (tài khoản chủ dự án), thư mục `Chậu-hoa-demo`:
 - Folder ID `1wbnSO_5VnwxPdqhvImwfl3kmd-Ot3ovh`
@@ -271,14 +316,14 @@ kho-anh-lan/
 
 ## 9. Việc tiếp theo
 
-- [ ] Trả lời câu hỏi mở 1, 2, 3, 6
+- [ ] Câu hỏi mở còn lại: 2 (ảnh cũ ở đâu, bao nhiêu), 3 (giá sỉ cho nhân viên), 6 (HTTPS), 7, 10, 11, 15 đến 18
 - [ ] Chủ dự án liệt kê các bộ ảnh và quy tắc riêng (câu hỏi 10, 11)
-- [ ] Khởi tạo project Python theo cấu trúc ở mục 5
+- [x] Khởi tạo project Python (xong 2026-11-10)
 - [x] `db.py`: schema, seed danh mục, hàm sinh mã có transaction, test (xong 2026-11-10; chạy test: `python -m unittest`; tạo DB: `python -m app.db`)
 - [ ] Kho chậu: script nhập `pot_model`, `pot_price`, họa tiết từ bảng giá Nghĩa Hưng (chờ trả lời câu 15–18)
 - [x] `images.py`: chuẩn hóa ảnh (EXIF, HEIC, sRGB), chèn mã theo quy cách mục 4, thumbnail, dHash, `add_photo` ghi vào bảng `photo` (xong 2026-11-11, 10 test với ảnh tổng hợp). Đã thử trên 3 ảnh thật (2026-11-11, trong `samples/`, gitignore): cỡ chữ 4,5% đọc rõ trên cả nền sáng lẫn nền đen, logo "Lan Hà Thành" nằm giữa hoặc trên phải nên không bị đè; ảnh có profile màu chuyển sRGB không lỗi. Ảnh `_2` của TCDA-0001 có thiệp tên khách: khi nhập chính thức phải đặt `shareable = 0`, `postable = 0`
-- [ ] Cài môi trường: `python -m venv .venv`, rồi `.venv\Scripts\pip install Pillow pillow-heif`; chạy test: `.venv\Scripts\python -m unittest`
-- [ ] `import_from_sheet.py`: nhập 2 sản phẩm từ Google Sheet (hoặc file Excel)
+- [x] Môi trường: `python -m venv .venv`, `.venv\Scripts\pip install -r requirements-dev.txt` (xong)
+- [~] `import_from_sheet.py`: bỏ, không còn cần (SQLite là nguồn chính, mẫu nhập qua giao diện); Sheet cũ không còn đồng bộ
 - [x] Màn hình Tra cứu (ưu tiên điện thoại), xong 2026-11-11: `app/search.py` (truy vấn), `app/main.py` (FastAPI), `app/templates/`, `app/static/`. Chạy: `.venv\Scripts\python -m app.main` rồi mở `http://<IP máy>:8000`. Chưa có đăng nhập; ảnh phục vụ qua `/img/<mã ảnh>` có kiểm tra cờ `shareable`, không bao giờ phục vụ ảnh gốc `goc/`
 - [x] Màn hình Thêm mới, xong 2026-11-11: `/them` (form), `/them/ma` (xem trước mã), `app/entry.py` (đọc và kiểm tra form, lưu ảnh tạm). Nhập kiểu trồng, các dòng hoa (mã hoa, 1/2 vòi, số cây), loại chậu, giá lẻ/sỉ tùy chọn, ghi chú, nhiều ảnh (chọn từng ảnh một được, chọn ảnh chính, tick "Chỉ nội bộ"). Hiện mã sẽ cấp trước khi lưu. Có lỗi nhập liệu thì không tạo gì. **Chưa có:** chọn chậu cụ thể từ kho chậu
 - [x] Sửa mẫu và quản lý ảnh, xong 2026-11-11: trang `/p/<id>/sua` (sửa loại chậu, giá, ghi chú, ẩn/hiện; ảnh: đổi ảnh chính, tick "Chỉ nội bộ", xóa, thêm ảnh mới) và luồng **tạo bản mới** `/them?from=<id>` (điền sẵn từ mẫu cũ, mã mới, tùy chọn ẩn mẫu cũ và chép ảnh sang). Danh sách có ô "Hiện cả mẫu đã ẩn"
@@ -286,7 +331,7 @@ kho-anh-lan/
 - [x] API cho AI và Gửi loạt (2026-11-12): `app/api.py`, `app/batch.py`, `app/settings.py`, trang `/cau-hinh-api`, `/gui-loat`, `scripts/cai_dat_tailscale.bat`. **Còn việc của chủ:** cài Tailscale ở máy cửa hàng và máy Javis, chạy `cai_dat_tailscale.bat`, tạo khóa cho Javis
 - [x] Hoàn thiện phần A (2026-11-12): thanh đầu trang (Tra cứu, Thêm, Danh mục, Hệ thống) và chân trang (trạng thái sao lưu, số mẫu, liên kết) trên mọi màn hình; `/danh-muc` (thêm, đổi tên, ẩn kiểu trồng và loại chậu, mã không đổi, không xóa); cảnh báo ảnh trùng khi chọn ảnh (`/anh/kiem-tra`, dHash + sha256); chọn góc chèn mã cho từng ảnh và chèn lại mã từ file gốc (`photo.stamp_position`, migration 0004); `/he-thong` và `/huong-dan`; khôi phục CSDL (`python -m app.db restore`, `scripts/khoi_phuc.bat`); installer tự kiểm tra cổng sau khi cài; 76 test qua
 - [x] Chạy nền khi bật máy trên Windows (2026-11-11): `scripts/run_server.bat`, `scripts/install_tasks.ps1` (tác vụ server + sao lưu hằng ngày + luật tường lửa, cần chạy bằng PowerShell Admin), `README.md`, `docs/huong-dan-nhan-vien.md`. **Đã cài trên máy cửa hàng 2026-11-11** (chủ dự án chạy `scripts/cai_dat.bat`; kết quả ở `logs/install.log`: tác vụ KhoAnhLan-Server đang chạy, KhoAnhLan-Backup sẵn sàng, luật tường lửa cho card Wi-Fi; đã kiểm tra `http://192.168.104.2:8000` trả 200 và có mẫu `V3-9-LL-01`; bản sao lưu đầu tiên `data/backups/kho-2026-11-11.db`). Cách cài: `scripts/cai_dat.bat` (bấm đúp, bấm Yes ở hộp thoại Windows; đổi cài đặt hệ thống nên AI không tự chạy). Luật tường lửa áp cho card wifi và mạng con (wifi cửa hàng đang là Public, máy có thêm card Radmin VPN nên không mở cho mọi card); script mới chỉ kiểm cú pháp, chưa đăng ký thử
-- [x] Sao lưu (2026-11-11): `python -m app.db backup` / `scripts/backup.bat` chép `data/backups/kho-YYYY-MM-DD.db` (giữ 14 bản, một file đơn, có kiểm tra toàn vẹn, an toàn khi server đang chạy). Còn việc của chủ: cài Google Drive for Desktop và thêm 2 thư mục `photos\` và `dataackups\` (không đồng bộ trực tiếp `kho.db`)
+- [x] Sao lưu (2026-11-11): `python -m app.db backup` / `scripts/backup.bat` chép `data/backups/kho-YYYY-MM-DD.db` (giữ 14 bản, một file đơn, có kiểm tra toàn vẹn, an toàn khi server đang chạy). Còn việc của chủ: cài Google Drive for Desktop và thêm 2 thư mục `photos\` và `data\backups\` (không đồng bộ trực tiếp `kho.db`)
 
 ## 10. Nhật ký quyết định
 
@@ -308,6 +353,7 @@ kho-anh-lan/
 | 2026-11-10 | **DB đặt tên tiếng Anh**: `category`, `collection`, `product`, `product_flower`, `group_counter`, `photo`, `pending_photo` (giao diện và tài liệu vẫn tiếng Việt). Đã sửa Google Sheet theo mô hình mới (hoa 1–3, tổng cây/vòi tự tính, mã mới, giá tùy chọn) |
 | 2026-11-10 | **Hệ số 3 trong mã là để bảo mật** (không lộ số lượng thật). Lưu ý: mọi số đều chia hết cho 3 nên dễ đoán; hệ số là tham số `qty_multiplier`, đổi được |
 | 2026-11-10 | **Kiến trúc DB 4 lớp** (category / collection / product / bảng mở rộng) và **kho chậu** (`pot_model`, `pot_price`, `pot_item`, bảng giá nhiều `price_list`). Đã viết migration `0001_init.sql` + `0002_seed.sql`, `app/db.py` (kết nối, migrate, sinh mã), 11 test `unittest` đều qua; `data/kho.db` đã tạo |
+| 2026-11-16 | **Bố cục logo và mã tự do, mặc định "kiểu 5".** Thay cách đặt ở 4 góc và 6 chỗ cố định bằng `app/layout.py`: bố cục lưu ở `setting.layout` (JSON): logo và mã mỗi khối có tâm (x, y là tỉ lệ ảnh, dùng được cho ảnh dọc, vuông, ngang), cỡ (logo: % chiều rộng ảnh; mã: % chiều rộng ảnh), cùng kiểu mã (`text` chữ có đường kẻ vàng, `pill` viên thuốc, `tag` tem viền), màu chữ, nền, viền (mặc định xanh rêu #264c3c và vàng #ceb070 lấy từ logo Lan Hà Thành). Mặc định = kiểu 5: logo trắng góc dưới phải, đường kẻ vàng, mã `V3-LL-9001` bên dưới (chủ chọn từ ảnh mẫu). Trang `/cau-hinh-anh` thành trình chỉnh kéo thả (kéo, kéo núm vàng đổi cỡ, phím mũi tên, bám lề, căn, ảnh mẫu dọc/vuông/ngang, bản thật vẽ ở máy chủ). Lựa chọn riêng từng ảnh giữ nguyên (`photo.logo` none/color/white, `photo.logo_position` 6 chỗ, `photo.stamp_position` 4 góc) và đè lên bố cục; lựa chọn trùng mặc định thì lưu NULL, mặc định lấy từ chỗ gần nhất của bố cục (`layout.defaults`). Bỏ `settings.logo_config`, các khóa `logo_default/logo_position/logo_width_pct/logo_opacity` và `images.stamp/apply_logo`; cột `collection.stamp_position/stamp_font_pct/stamp_margin_pct` không còn dùng (chưa xóa khỏi schema). **Đổi mặc định:** trước là không ghép logo, giờ là ghép logo trắng nếu đã tải file logo (chưa có file thì chỉ có mã). Ảnh studio đã có logo sẵn: bỏ tick "Ghép logo" hoặc chọn "Không logo" từng ảnh. Ảnh đã có chỉ đổi khi bấm "Áp dụng lại cho mọi ảnh". Không đổi schema (migration không đổi). 144 test qua |
 | 2026-11-13 | **Watchdog tự bật lại server.** Server đã tắt hai lần mà không ai biết (nguyên nhân thật chưa rõ, log chỉ ghi `^C`; nghi cửa sổ thu nhỏ bị đóng). `/healthz` trả 200 chỉ khi web và CSDL đều chạy; `scripts/watchdog.ps1` chạy mỗi 5 phút (tác vụ `KhoAnhLan-Watchdog`, đăng ký trong `install_tasks.ps1`), chờ 15 giây rồi thử lại, nếu vẫn không trả lời thì `stop_server.ps1` + `Start-ScheduledTask`, ghi `logs/watchdog.log`. Đã thử trên server thật bằng cách chạy tay script (không phải qua tác vụ): khỏe thì không làm gì, tắt server thì 25 giây sau sống lại. **Chủ cần chạy lại `cai_dat.bat` một lần để đăng ký tác vụ.** Giới hạn: chế độ mặc định (chạy khi đăng nhập, cửa sổ thu nhỏ) chỉ bật lại được khi người dùng đang đăng nhập; muốn tự bật cả khi chưa đăng nhập thì dùng `-Hidden` |
 | 2026-11-13 | **Logo tùy chọn trên ảnh gửi khách.** Logo lưu ở `photos/_assets/logo.png` (nằm cùng thư mục ảnh nên Drive sao lưu theo), tự cắt phần trống, nền trắng thành trong suốt; mặc định của bộ (kiểu `none`/`color`/`white`, vị trí trong 6 chỗ, cỡ % chiều rộng, độ đậm) nằm ở bảng `setting`; mỗi ảnh ghi đè bằng `photo.logo` và `photo.logo_position` (NULL = theo mặc định). **Mặc định là Không ghép** vì ảnh studio đã có logo sẵn (thử trên ảnh thật thấy hai logo). Logo trắng có bóng mờ cho ảnh nền tối. Mã tự né logo cùng góc. Ảnh gốc không bao giờ sửa; đổi lựa chọn hay mặc định thì vẽ lại từ file gốc (`images.restyle`; tác vụ nền `app/rerender.py` cho "Áp dụng lại cho mọi ảnh"). Thumbnail và dấu vân tay chống trùng lấy từ ảnh chưa ghép logo. Migration 0006 |
 | 2026-11-13 | **Sửa lỗi tìm thấy khi thử các trường hợp biên:** (1) lỗi SQLite "objects created in a thread" ngẫu nhiên gây trang hoặc ảnh lỗi 500 (3 lần trong log server thật) → `check_same_thread=False`, mỗi yêu cầu một kết nối dùng tuần tự; (2) số quá lớn (giá, số cây, id trên địa chỉ, page) gây 500 → giới hạn giá 10^12, số cây 100.000, mã hoa tối đa 12 ký tự, và `OverflowError` trả 404/422; (3) bấm Lưu hai lần tạo hai mẫu → nút tự khóa sau khi gửi form; (4) trang web lạ có thể gửi lệnh vào kho (CSRF) → POST có Origin hoặc Referer khác địa chỉ này bị 403; (5) tìm không dấu không ra → `fold()` bỏ dấu và chữ hoa cho tìm kiếm; (6) thời gian API ghi rõ UTC (`...Z`), trang khóa API hiện giờ địa phương; (7) lỗi giữa chừng khi lưu ảnh (đầy ổ đĩa) để lại file mồ côi → `process_photo` dọn file nếu thất bại. 137 test qua |

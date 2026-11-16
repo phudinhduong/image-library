@@ -44,25 +44,6 @@ class Normalize(unittest.TestCase):
         self.assertEqual(images.resize_long_edge(pattern(3, (800, 600)), 1600).size, (800, 600))
 
 
-class Stamp(unittest.TestCase):
-    def test_bottom_right_size_and_margin(self):
-        base = Image.new("RGB", (1000, 1500), (20, 60, 200))
-        out = images.stamp(base, "V3-45-TC-01")
-        self.assertEqual(out.getpixel((10, 10)), (20, 60, 200))            # elsewhere untouched
-        l, t, r, b = white_bbox(out)
-        self.assertGreater(l, 500)                                          # in the right half
-        self.assertLessEqual(r, 1000 - 30)                                  # ~3.5% margin
-        self.assertLessEqual(b, 1500 - 30)
-        self.assertGreater(b, 1500 - 150)                                   # near the bottom
-        self.assertTrue(0.02 * 1500 < b - t < 0.06 * 1500, b - t)           # ~4-5% text height
-
-    def test_top_left_and_long_code_shrinks(self):
-        out = images.stamp(Image.new("RGB", (300, 600), "black"), "MIX-45-TT-01-EXTRA-LONG", position="top_left")
-        l, t, r, b = white_bbox(out)
-        self.assertLess(t, 60)
-        self.assertLessEqual(r, 300)                                        # still fits the narrow photo
-
-
 class Fingerprint(unittest.TestCase):
     def test_near_duplicate_vs_different(self):
         a = pattern(10, (800, 600))

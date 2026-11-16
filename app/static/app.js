@@ -60,6 +60,20 @@
     form.addEventListener('submit', e => { e.preventDefault(); run(); });
   }
 
+  // "Xem thêm": add the next page under the ones already shown (the link still works without JS).
+  document.addEventListener('click', e => {
+    const more = e.target.closest('a.more');
+    if (!more) return;
+    e.preventDefault();
+    fetch(more.href).then(r => r.text()).then(html => {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      $('#results .grid').append(...doc.querySelectorAll('#results .grid > li'));
+      const next = doc.querySelector('#results a.more');
+      next ? more.setAttribute('href', next.getAttribute('href')) : more.remove();
+      refreshPicks();
+    }).catch(() => { location.href = more.href; });
+  });
+
   // A second tap on "Lưu" must not save twice: switch the submit buttons off once a POST form is sent.
   document.addEventListener('submit', e => {
     if (e.defaultPrevented || e.target.method !== 'post') return;
@@ -83,7 +97,12 @@
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-copy]');
     if (!b) return;
-    try { await copyText(b.dataset.copy); say('Đã chép mô tả'); }
+    try {
+      await copyText(b.dataset.copy);
+      const old = b.dataset.label || b.textContent; b.dataset.label = old;   // feedback on the button itself: always in view
+      b.textContent = 'Đã chép ✓';
+      clearTimeout(b.resetTimer); b.resetTimer = setTimeout(() => { b.textContent = old; }, 2000);
+    }
     catch { say('Không chép được, hãy bôi đen và chép tay'); }
   });
 

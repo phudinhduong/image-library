@@ -67,6 +67,10 @@ class PhotoOps(unittest.TestCase):
         self.assertTrue((self.root / "_trash" / victim["photo_code"] / victim["stamped_path"]).is_file())
         self.assertEqual(images.add_photo(self.conn, self.pid, self.srcs[0], self.root), f"{self.code}_4")
 
+    def test_number_of_the_last_photo_is_not_reused(self):
+        images.delete_photo(self.conn, self.root, self.by_no()[3]["id"])
+        self.assertEqual(images.add_photo(self.conn, self.pid, self.srcs[0], self.root), f"{self.code}_4")
+
     def test_set_internal_toggles_only_when_needed(self):
         pid = self.by_no()[1]["id"]
         images.set_internal(self.conn, pid, True)
@@ -103,6 +107,7 @@ class EditScreen(unittest.TestCase):
         ids = [self.photo(1)["id"], self.photo(2)["id"]]
         data = {"pot_type": "BT", "retail_price": "900000", "wholesale_price": "", "note": "", "photo_id": [str(i) for i in ids],
                 "internal": [str(ids[1])], "main": str(ids[0])}
+        data["version"] = self.conn.execute("SELECT COALESCE(updated_at, '') FROM product WHERE id = ?", (self.pid,)).fetchone()[0]
         data.update(over)
         return self.client.post(f"/p/{self.pid}/sua", data=data, files=[("photos", f) for f in files], follow_redirects=False)
 
@@ -151,6 +156,24 @@ class EditScreen(unittest.TestCase):
         self.assertEqual(r.status_code, 303)
         self.assertEqual(sorted(x[0] for x in self.conn.execute("SELECT photo_no FROM photo WHERE product_id = ?", (self.pid,))), [1, 3, 4])
         self.assertTrue((self.photos / "_trash").is_dir())
+
+    def test_second_person_saving_from_an_old_page_is_refused(self):
+        self.assertEqual(self.post().status_code, 303)
+        self.conn.execute("UPDATE product SET updated_at = '2000-01-01 00:00:00' WHERE id = ?", (self.pid,))
+        r = self.post(version="1999-01-01 00:00:00", retail_price="1")
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(self.conn.execute("SELECT retail_price FROM product WHERE id = ?", (self.pid,)).fetchone()[0], 900000)
+
+    def test_changes_are_logged_and_shown(self):
+        self.post(retail_price="1.000.000")
+        self.assertIn("900000 → 1000000", self.client.get(f"/p/{self.pid}/sua").text)
+
+    def test_missing_original_does_not_stop_the_rest(self):
+        ph = self.photo(1)
+        (self.photos / ph["original_path"]).unlink()
+        r = self.post(retail_price="777000", position_existing=["top_left", "top_left"])
+        self.assertEqual(self.conn.execute("SELECT retail_price FROM product WHERE id = ?", (self.pid,)).fetchone()[0], 777000)
+        self.assertIn(r.status_code, (200, 303))
 
     def test_other_products_photos_are_ignored(self):
         p = Path(self.tmp.name) / "o.jpg"

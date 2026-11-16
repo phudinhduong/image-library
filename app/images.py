@@ -1,17 +1,18 @@
 """Photo pipeline: normalize, stamp the product code, thumbnail, fingerprint, store.
 
-Rules (size, stamp position, quality ...) come from the product's `collection` row,
+Rules (size, quality, code on/off ...) come from the product's `collection` row, where the logo and code go from app/layout.py,
 so another photo set with other rules needs no code change.
 """
+from datetime import datetime
 import hashlib
 import io
 import shutil
 import sqlite3
 from pathlib import Path, PurePosixPath
 
-from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageStat
+from PIL import Image, ImageChops, ImageCms, ImageOps, ImageStat
 
-from app import settings
+from app import layout, settings
 from app.db import transaction
 
 try:                                    # HEIC/HEIF (iPhone). Optional: without it .heic files fail to open.
@@ -21,9 +22,6 @@ except ImportError:                     # pragma: no cover
     pass
 
 THUMB_PX = 400
-FONT_DIRS = [Path(__file__).parent.parent / "assets" / "fonts", Path("C:/Windows/Fonts"),
-             Path("/usr/share/fonts/truetype/dejavu"), Path("/Library/Fonts"), Path("/System/Library/Fonts/Supplemental")]
-FONT_FILES = ["BeVietnamPro-Bold.ttf", "DejaVuSans-Bold.ttf", "arialbd.ttf", "segoeuib.ttf", "Arial Bold.ttf"]
 _SRGB = ImageCms.createProfile("sRGB")
 
 
@@ -53,47 +51,6 @@ def resize_long_edge(img, long_edge):
     if scale >= 1:
         return img
     return img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
-
-
-# --- stamp -------------------------------------------------------------------
-
-def _font(size):
-    for d in FONT_DIRS:
-        for name in FONT_FILES:
-            if (d / name).exists():
-                return ImageFont.truetype(str(d / name), size)
-    return ImageFont.load_default(size)             # Pillow >= 10.1: scalable fallback
-
-
-def stamp(img, text, *, position="bottom_right", font_pct=4.5, margin_pct=3.5, avoid=None):
-    """White bold text with a dark outline. Text height ~ font_pct % of image height,
-    margin = margin_pct % of the short side. Returns a new image.
-
-    avoid: (left, top, right, bottom) box that must stay clear (the logo). If the text would touch it,
-    the text moves just above it (bottom positions) or just below it (top positions).
-    It cannot see a logo that is already part of the photo; for that choose another corner.
-    """
-    img = img.copy()
-    draw = ImageDraw.Draw(img)
-    size = max(12, round(img.height * font_pct / 100))
-    margin = round(min(img.size) * margin_pct / 100)
-    while True:
-        font = _font(size)
-        stroke = max(1, size // 12)
-        l, t, r, b = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
-        if r - l <= img.width - 2 * margin or size <= 12:
-            break
-        size = int(size * 0.9)                      # very long code on a narrow photo
-    v, h = position.split("_")
-    x = img.width - margin - r if h == "right" else margin - l
-    y = img.height - margin - b if v == "bottom" else margin - t
-    if avoid:
-        gap = round(min(img.size) * 0.015)
-        if (x + l < avoid[2] + gap and x + r > avoid[0] - gap and y + t < avoid[3] + gap and y + b > avoid[1] - gap):
-            y = y - ((y + b) - (avoid[1] - gap)) if v == "bottom" else y + ((avoid[3] + gap) - (y + t))
-            y = max(-t, min(y, img.height - b))     # never off the picture
-    draw.text((x, y), text, font=font, fill="white", stroke_width=stroke, stroke_fill=(0, 0, 0))
-    return img
 
 
 # --- logo --------------------------------------------------------------------
@@ -136,7 +93,6 @@ def logo_file(root):
 def _trash_logo(root):
     f = logo_file(root)
     if f.exists():
-        from datetime import datetime
         dest = Path(root) / "_trash" / "_assets" / f"logo-{datetime.now():%Y%m%d-%H%M%S}.png"
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(f), str(dest))
@@ -173,53 +129,23 @@ def _load_logo(root):
     return _logo_cache[key]
 
 
-def logo_spec(conn, root, mode=None, position=None):
-    """What to draw for a photo with these per-photo choices (None = follow the defaults), or None for no logo.
-    No logo file, or mode 'none', means no logo: a missing file never breaks storing a photo."""
-    cfg = settings.logo_config(conn)
-    mode, position = mode or cfg["mode"], position or cfg["position"]
-    if mode == "none":
-        return None
-    image = _load_logo(root)
-    if image is None:
-        return None
-    return {"image": image, "mode": mode, "position": position, "width_pct": cfg["width_pct"], "opacity": cfg["opacity"]}
+def look(conn, root, mode=None, slot=None, corner=None):
+    """Everything needed to draw one photo: the shop layout, the logo image (None = no file) and the photo's own
+    choices. None for a choice means follow the layout; a missing logo file never breaks storing a photo."""
+    return {"layout": layout.load(conn), "logo": _load_logo(root), "mode": mode, "slot": slot, "corner": corner}
 
 
-def apply_logo(img, logo, *, position, width_pct, opacity, margin_pct, mode="color"):
-    """Paste the logo. width_pct of the picture width (but never taller than 30% of the height), opacity in percent.
-    mode 'white' draws it white with a soft shadow so it reads on a busy photo. Returns (new image, box)."""
-    w = max(24, round(img.width * width_pct / 100))
-    h = round(logo.height * w / logo.width)
-    if h > img.height * 0.3:
-        w, h = round(w * img.height * 0.3 / h), round(img.height * 0.3)
-    lg = logo.resize((max(w, 1), max(h, 1)), Image.LANCZOS)
-    w, h = lg.size
-    alpha = lg.getchannel("A").point(lambda v: v * opacity // 100)
-    v, hh = position.split("_")
-    margin = round(min(img.size) * margin_pct / 100)
-    x = margin if hh == "left" else img.width - w - margin if hh == "right" else (img.width - w) // 2
-    y = margin if v == "top" else img.height - h - margin
-    out = img.copy()
-    if mode == "white":
-        shadow = alpha.filter(ImageFilter.GaussianBlur(max(1, w // 90))).point(lambda a: a * 6 // 10)
-        out.paste(Image.new("RGB", (w, h), (0, 0, 0)), (x, y), shadow)
-        out.paste(Image.new("RGB", (w, h), (255, 255, 255)), (x, y), alpha)
-    else:
-        out.paste(lg.convert("RGB"), (x, y), alpha)
-    return out, (x, y, x + w, y + h)
+def _choice_look(conn, root, cfg, corner, mode, slot):
+    """look() for a photo's resolved choices: a choice equal to the default means "follow the layout exactly"
+    (the layout position may lie between two slots; only an explicit other slot or corner overrides it)."""
+    return look(conn, root, mode=mode, slot=None if slot == cfg["position"] else slot,
+                corner=None if corner == cfg["corner"] else corner)
 
 
-def _compose(img, code, rules, position, logo):
-    """Base picture -> the sendable picture: logo first, then the code (kept clear of the logo)."""
-    box = None
-    if logo:
-        img, box = apply_logo(img, logo["image"], position=logo["position"], width_pct=logo["width_pct"],
-                              opacity=logo["opacity"], margin_pct=rules["stamp_margin_pct"], mode=logo["mode"])
-    if rules["stamp_enabled"]:
-        img = stamp(img, code, position=position or rules["stamp_position"], font_pct=rules["stamp_font_pct"],
-                    margin_pct=rules["stamp_margin_pct"], avoid=box)
-    return img
+def _compose(img, code, rules, look):
+    """Base picture -> the sendable picture (logo, then the code)."""
+    return layout.render(img, code, look["layout"], look["logo"], enabled=bool(rules["stamp_enabled"]),
+                         mode=look["mode"], slot=look["slot"], corner=look["corner"])
 
 
 # --- fingerprints ------------------------------------------------------------
@@ -252,12 +178,11 @@ def sha256_file(path):
 POSITIONS = ("bottom_right", "bottom_left", "top_right", "top_left")
 
 
-def process_photo(src, code, photo_no, rules, root, position=None, logo=None):
+def process_photo(src, code, photo_no, rules, root, look=None):
     """Copy the original, write the stamped version and a thumbnail under `root`.
 
     rules: any mapping with the collection columns (sqlite3.Row works).
-    position: where to stamp this photo; None = rules["stamp_position"].
-    logo: spec from logo_spec() or None.
+    look: from look() (layout, logo image, this photo's own choices); None = default layout without a logo.
     Layout (flat): goc/<code>_<n>.<ext>, co_ma/<code>_<n>.jpg, thumb/<code>_<n>.jpg
     Returns the values for the `photo` table (paths are relative to root, posix style).
     If anything fails the files written so far are removed.
@@ -276,7 +201,7 @@ def process_photo(src, code, photo_no, rules, root, position=None, logo=None):
             img = resize_long_edge(normalize(im), rules["long_edge_px"])
         phash = dhash(img)
         width, height = img.size
-        out = _compose(img, code, rules, position, logo)
+        out = _compose(img, code, rules, look or {"layout": layout.clean(None)[0], "logo": None, "mode": None, "slot": None, "corner": None})
         # no exif= argument and sRGB pixels: the saved JPEG carries no EXIF/GPS and no profile
         out.save(root / paths["stamped_path"], "JPEG", quality=rules["jpeg_quality"], optimize=True)
         thumb = img.copy()
@@ -364,13 +289,67 @@ def delete_photo(conn, root, photo_id):
     if row is None:
         raise ValueError(f"unknown photo {photo_id}")
     root = Path(root)
+    folder = root / "_trash" / row["photo_code"]
+    if folder.exists():                                          # same code deleted before (numbers get reshuffled): keep both
+        folder = root / "_trash" / f"{row['photo_code']}~{datetime.now():%Y%m%d-%H%M%S%f}"
     for col in PHOTO_FILES:
         rel = row[col]
         if rel and (root / rel).exists():
-            dest = root / "_trash" / row["photo_code"] / rel
+            dest = folder / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(root / rel), str(dest))
     conn.execute("DELETE FROM photo WHERE id = ?", (photo_id,))
+
+
+TRASH_DAYS = 30
+
+
+def _trash_folder(root, name):
+    """The trash folder called `name`, or None (also for names trying to leave _trash)."""
+    d = Path(root) / "_trash" / name
+    ok = name and "/" not in name and "\\" not in name and not name.startswith("_") and d.is_dir()
+    return d if ok else None
+
+
+def trash_list(root):
+    """Deleted photos, newest first: name (folder), photo_code, deleted (datetime), has_thumb."""
+    t = Path(root) / "_trash"
+    out = []
+    for d in (t.iterdir() if t.is_dir() else []):
+        if d.is_dir() and not d.name.startswith("_"):
+            out.append({"name": d.name, "photo_code": d.name.split("~")[0],
+                        "deleted": datetime.fromtimestamp(d.stat().st_mtime), "has_thumb": any(d.glob("thumb/*.jpg"))})
+    return sorted(out, key=lambda x: x["deleted"], reverse=True)
+
+
+def trash_thumb(root, name):
+    d = _trash_folder(root, name)
+    return next(d.glob("thumb/*.jpg"), None) if d else None
+
+
+def restore_from_trash(conn, root, name):
+    """Draw the deleted photo again from its original and attach it to its product with a new number. Returns the new photo code."""
+    d = _trash_folder(root, name)
+    orig = next(d.glob("goc/*"), None) if d else None
+    if orig is None:
+        raise ValueError("Không tìm thấy file gốc của ảnh này")
+    product = conn.execute("SELECT id FROM product WHERE code = ?", (name.split("~")[0].rsplit("_", 1)[0],)).fetchone()
+    if product is None:
+        raise ValueError("Mẫu của ảnh này không còn trong kho")
+    code = add_photo(conn, product["id"], orig, root)
+    shutil.rmtree(d)
+    return code
+
+
+def purge_trash(root, days=TRASH_DAYS):
+    """Erase for good the trash folders last touched more than `days` days ago. Returns how many."""
+    limit = datetime.now().timestamp() - days * 86400
+    n = 0
+    for it in trash_list(root):
+        if it["deleted"].timestamp() < limit:
+            shutil.rmtree(Path(root) / "_trash" / it["name"])
+            n += 1
+    return n
 
 
 def restyle(conn, root, photo_id, *, stamp_position=None, logo=None, logo_position=None, force=False):
@@ -389,8 +368,8 @@ def restyle(conn, root, photo_id, *, stamp_position=None, logo=None, logo_positi
                        " WHERE ph.id = ?", (photo_id,)).fetchone()
     if row is None:
         raise ValueError(f"unknown photo {photo_id}")
-    cfg = settings.logo_config(conn)
-    cur = (row["own_stamp"] or row["stamp_position"], row["own_logo"] or cfg["mode"], row["own_lpos"] or cfg["position"])
+    cfg = layout.defaults(conn)
+    cur = (row["own_stamp"] or cfg["corner"], row["own_logo"] or cfg["mode"], row["own_lpos"] or cfg["position"])
     new = (stamp_position or cur[0], logo or cur[1], logo_position or cur[2])
     if new == cur and not force:
         return False                                            # already like that: leave the file alone
@@ -398,10 +377,10 @@ def restyle(conn, root, photo_id, *, stamp_position=None, logo=None, logo_positi
     with Image.open(root / row["original_path"]) as im:
         im.load()
         img = resize_long_edge(normalize(im), row["long_edge_px"])
-    out = _compose(img, row["code"], row, new[0], logo_spec(conn, root, new[1], new[2]))
+    out = _compose(img, row["code"], row, _choice_look(conn, root, cfg, *new))
     out.save(root / row["stamped_path"], "JPEG", quality=row["jpeg_quality"], optimize=True)
     conn.execute("UPDATE photo SET stamp_position = ?, logo = ?, logo_position = ? WHERE id = ?",
-                 (None if new[0] == row["stamp_position"] else new[0], None if new[1] == cfg["mode"] else new[1],
+                 (None if new[0] == cfg["corner"] else new[0], None if new[1] == cfg["mode"] else new[1],
                   None if new[2] == cfg["position"] else new[2], photo_id))
     return True
 
@@ -444,12 +423,13 @@ def add_photo(conn, product_id, src, root, *, photo_no=None, shareable=None, pos
     if row is None:
         raise ValueError(f"unknown product {product_id}")
     if photo_no is None:
-        photo_no = conn.execute("SELECT COALESCE(MAX(photo_no), 0) + 1 FROM photo WHERE product_id = ?",
-                                (product_id,)).fetchone()[0]
+        photo_no = conn.execute("SELECT MAX(photo_seq, COALESCE((SELECT MAX(photo_no) FROM photo WHERE product_id = p.id), 0)) + 1"
+                                " FROM product p WHERE id = ?", (product_id,)).fetchone()[0]
     elif conn.execute("SELECT 1 FROM photo WHERE product_id = ? AND photo_no = ?",
                       (product_id, photo_no)).fetchone():
         raise ValueError(f"photo {photo_no} already exists for this product")   # do not overwrite files
-    if stamp_position == row["stamp_position"]:
+    cfg = layout.defaults(conn)
+    if stamp_position == cfg["corner"]:
         stamp_position = None                                   # same as the default: follow the default
     elif stamp_position is not None and stamp_position not in POSITIONS:
         raise ValueError(f"bad stamp position {stamp_position!r}")
@@ -457,11 +437,10 @@ def add_photo(conn, product_id, src, root, *, photo_no=None, shareable=None, pos
         raise ValueError(f"bad logo mode {logo!r}")
     if logo_position is not None and logo_position not in LOGO_POSITIONS:
         raise ValueError(f"bad logo position {logo_position!r}")
-    cfg = settings.logo_config(conn)
-    spec = logo_spec(conn, root, logo, logo_position)
+    spec = _choice_look(conn, root, cfg, stamp_position or cfg["corner"], logo or cfg["mode"], logo_position or cfg["position"])
     logo = None if logo == cfg["mode"] else logo                 # same as the default: follow the default
     logo_position = None if logo_position == cfg["position"] else logo_position
-    info = process_photo(src, row["code"], photo_no, row, root, position=stamp_position, logo=spec)
+    info = process_photo(src, row["code"], photo_no, row, root, look=spec)
     photo_code = f"{row['code']}_{photo_no}"
     try:
         conn.execute(
@@ -471,6 +450,7 @@ def add_photo(conn, product_id, src, root, *, photo_no=None, shareable=None, pos
             (photo_code, product_id, photo_no, info["original_path"], info["stamped_path"], info["thumb_path"],
              old_filename or Path(src).name, info["phash"], info["sha256"], info["width_px"], info["height_px"],
              shareable, postable, note, stamp_position, logo, logo_position))
+        conn.execute("UPDATE product SET photo_seq = MAX(photo_seq, ?) WHERE id = ?", (photo_no, product_id))
     except sqlite3.Error:
         for rel in (info["original_path"], info["stamped_path"], info["thumb_path"]):
             (Path(root) / rel).unlink(missing_ok=True)

@@ -22,6 +22,14 @@
           <input name="pmin" inputmode="numeric" value="{{ f.pmin }}" placeholder="0"></label>
         <label>Giá đến (đ)
           <input name="pmax" inputmode="numeric" value="{{ f.pmax }}" placeholder="không giới hạn"></label>
+        <label>Thẻ
+          <select name="tag"><option value="">Tất cả</option>
+            {% for code, name in opts.tags %}<option value="{{ code }}" {% if f.tag == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select></label>
+        <label>Số cây
+          <input name="plants" inputmode="numeric" value="{{ f.plants }}" placeholder="bất kỳ"></label>
+        <label>Số vòi
+          <input name="spikes" inputmode="numeric" value="{{ f.spikes }}" placeholder="bất kỳ"></label>
         <label class="check"><input type="checkbox" name="hidden" value="1" {% if f.hidden %}checked{% endif %}> Hiện cả mẫu đã ẩn</label>
         <a class="reset" href="/">Xóa lọc</a>
       </div>
@@ -30,7 +38,12 @@
 </header>
 <main>
   <div id="results">
-    <p class="count">{{ total }} mẫu</p>
+    <p class="count">{{ total }} mẫu
+      <select name="sort" form="search" aria-label="Sắp xếp" onchange="this.form.requestSubmit()">
+        <option value="">Mới nhất</option>
+        <option value="gia-tang" {% if sort == 'gia-tang' %}selected{% endif %}>Giá tăng dần</option>
+        <option value="gia-giam" {% if sort == 'gia-giam' %}selected{% endif %}>Giá giảm dần</option>
+      </select></p>
     {% if items %}
     <ul class="grid">
       {% for it in items %}

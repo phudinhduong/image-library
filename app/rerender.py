@@ -3,13 +3,38 @@
 One job at a time. Progress lives in memory only: if the server restarts the job stops and can be started again;
 photos already redrawn keep their new look, the rest keep the old one (nothing is half-written).
 """
+import hashlib
+import json
 import threading
 from datetime import datetime
+from pathlib import Path
 
-from app import db, images
+from app import db, images, layout, settings
 
 STATE = {"running": False, "done": 0, "total": 0, "errors": [], "finished": None}
 _lock = threading.Lock()
+
+
+def signature(conn, photos_root):
+    """What the sendable pictures should look like right now: the layout plus the logo file. Stored in
+    setting.layout_applied once every picture has been drawn that way."""
+    try:
+        st = images.logo_file(photos_root).stat()
+        logo = f"{st.st_mtime_ns}:{st.st_size}"
+    except OSError:
+        logo = "none"
+    return hashlib.sha1((json.dumps(layout.load(conn), sort_keys=True) + logo).encode()).hexdigest()
+
+
+def start_if_stale(db_path, photos_root):
+    """Redraw everything when the layout or logo changed since the last full redraw (called when the server starts,
+    so pictures never stay in an old look). Returns True if a job was started."""
+    conn = db.connect(db_path)
+    try:
+        stale = settings.get(conn, "layout_applied") != signature(conn, photos_root)
+    finally:
+        conn.close()
+    return stale and start(db_path, photos_root)
 
 
 def start(db_path, photos_root):
@@ -25,14 +50,21 @@ def start(db_path, photos_root):
 def _run(db_path, photos_root):
     conn = db.connect(db_path)
     try:
-        ids = [r[0] for r in conn.execute("SELECT id FROM photo WHERE manual_stamp = 0 ORDER BY id")]
-        STATE["total"] = len(ids)
-        for photo_id in ids:
-            try:
-                images.restyle(conn, photos_root, photo_id, force=True)
-            except Exception as e:                       # one bad photo (missing original ...) must not stop the rest
-                STATE["errors"].append(f"ảnh #{photo_id}: {e}")
-            STATE["done"] += 1
+        for _ in range(3):                               # the layout may change while we work: go round again
+            sig = signature(conn, photos_root)
+            ids = [r[0] for r in conn.execute("SELECT id FROM photo WHERE manual_stamp = 0 ORDER BY id")]
+            STATE.update(total=len(ids), done=0)
+            errors = len(STATE["errors"])
+            for photo_id in ids:
+                try:
+                    images.restyle(conn, photos_root, photo_id, force=True)
+                except Exception as e:                   # one bad photo (missing original ...) must not stop the rest
+                    STATE["errors"].append(f"ảnh #{photo_id}: {e}")
+                STATE["done"] += 1
+            if len(STATE["errors"]) == errors:
+                settings.put(conn, "layout_applied", sig)
+            if signature(conn, photos_root) == sig:
+                break
     finally:
         conn.close()
         STATE.update(running=False, finished=datetime.now().strftime("%H:%M:%S"))

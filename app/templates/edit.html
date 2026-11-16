@@ -19,6 +19,7 @@
   </div>
 
   <form method="post" action="/p/{{ v.id }}/sua" enctype="multipart/form-data">
+    <input type="hidden" name="version" value="{{ v.version }}">
     <label>Loại chậu
       <select name="pot_type">
         <option value="">Chưa rõ</option>
@@ -34,7 +35,12 @@
     </div>
     <label><span>Ghi chú <span class="opt">tùy chọn</span></span>
       <textarea name="note" rows="2">{{ f.note }}</textarea></label>
-    <label class="check"><input type="checkbox" name="hide" value="1" {% if f.hide %}checked{% endif %}> Ẩn khỏi tra cứu (mã vẫn được giữ, không dùng lại)</label>
+    <fieldset>
+      <legend>Thẻ theo dịp</legend>
+      {% for code, name in opts.tags %}<label class="check"><input type="checkbox" name="tag" value="{{ code }}" {% if code in v.tags %}checked{% endif %}> {{ name }}</label>{% endfor %}
+      <label><span>Thẻ mới <span class="opt">tùy chọn</span></span><input name="new_tag" maxlength="30" placeholder="ví dụ: 20/10"></label>
+    </fieldset>
+    <label class="check"><input type="checkbox" name="hide" value="1" {% if f.hide %}checked{% endif %} {% if not admin %}disabled{% endif %}> Ẩn khỏi tra cứu (mã vẫn được giữ, không dùng lại){% if not admin %} <a href="/dang-nhap?next=/p/{{ v.id }}/sua">Cần đăng nhập chủ</a>{% endif %}</label>
 
     <fieldset>
       <legend>Ảnh hiện có ({{ v.photos | length }})</legend>
@@ -60,7 +66,7 @@
               <select name="logo_pos_existing">{% for val, label in LOGO_POSITIONS %}<option value="{{ val }}" {% if ph.logo_pos == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
             </label>
             {% endif %}
-            <label class="check del"><input type="checkbox" name="delete" value="{{ ph.id }}"> Xóa ảnh</label>
+            <label class="check del"><input type="checkbox" name="delete" value="{{ ph.id }}" {% if not admin %}disabled{% endif %}> Xóa ảnh{% if not admin %} (cần đăng nhập chủ){% endif %}</label>
           </div>
         </li>
         {% endfor %}
@@ -80,6 +86,15 @@
 
     <button type="submit" class="primary">Lưu thay đổi</button>
   </form>
+
+  {% if history %}
+  <section class="history">
+    <h2>Lịch sử thay đổi</h2>
+    <ul>
+      {% for h in history %}<li>{{ h.at }} · {{ LOG_LABELS.get(h.action, h.action) }}{% if h.old is not none or h.new is not none %}: {{ h.old if h.old is not none else '—' }} → {{ h.new if h.new is not none else '—' }}{% endif %}{% if h.ip %} <span class="hint">({{ h.ip }})</span>{% endif %}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 </main>
 {% endblock %}
 {% block scripts %}<script src="/static/add.js" defer></script>{% endblock %}

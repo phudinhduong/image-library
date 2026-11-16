@@ -3,18 +3,21 @@
 Run:  .venv\\Scripts\\python -m app.main      (or scripts/run_server.bat)
 Env:  KHO_DB (default data/kho.db), KHO_PHOTOS (default photos), KHO_HOST (default 0.0.0.0), KHO_PORT (default 8000)
 """
+import ipaddress
 import os
 import socket
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import api, batch, catalog, db, entry, images, rerender, search, settings, system
+from app import api, auth, batch, catalog, db, entry, images, layout, rerender, search, settings, system
 
 HERE = Path(__file__).parent
 
@@ -49,6 +52,52 @@ def create_app(db_path=None, photos_root=None):
                 return PlainTextResponse("Yêu cầu từ trang web khác bị chặn.", status_code=403)
         return await call_next(request)
 
+    TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
+
+    @app.middleware("http")
+    async def tailscale_api_only(request: Request, call_next):
+        """Devices reaching us over Tailscale (the AI) may use only the API and /healthz, never the staff pages."""
+        try:
+            remote = ipaddress.ip_address(request.client.host) if request.client else None
+        except ValueError:
+            remote = None
+        path = request.url.path
+        if remote and remote in TAILSCALE and not (path.startswith("/api/v1/") or path == "/healthz"):
+            return PlainTextResponse("Chỉ được dùng API qua Tailscale.", status_code=403)
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def owner_pages(request: Request, call_next):
+        """Settings, lists and system pages need the owner's login (once a password is set)."""
+        if auth.is_locked_path(request.url.path):
+            conn = db.connect(db_path)
+            try:
+                ok = auth.is_admin(conn, request)
+            finally:
+                conn.close()
+            if not ok:
+                if request.method == "GET":
+                    return RedirectResponse("/dang-nhap?" + urlencode({"next": request.url.path}), status_code=303)
+                return PlainTextResponse("Cần đăng nhập chủ.", status_code=403)
+        return await call_next(request)
+
+    def error_page(request, status, message):
+        return templates.TemplateResponse(request, "error.html", {
+            "title": "Không tìm thấy trang" if status == 404 else "Có lỗi xảy ra", "message": message}, status_code=status)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException):
+        if request.url.path.startswith("/api/") or "text/html" not in request.headers.get("accept", ""):
+            return await http_exception_handler(request, exc)         # API and scripts keep JSON
+        text = "Địa chỉ này không có trang nào." if exc.status_code == 404 and exc.detail == "Not Found" else exc.detail
+        return error_page(request, exc.status_code, text)
+
+    @app.exception_handler(Exception)
+    async def server_error(request: Request, exc: Exception):
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": "Internal Server Error"}, status_code=500)
+        return error_page(request, 500, "Máy chủ gặp lỗi. Thử lại; nếu vẫn lỗi, báo cho chủ cửa hàng.")
+
     @app.exception_handler(OverflowError)
     async def number_too_big(request: Request, exc: OverflowError):
         """A number in the address or form too big for the database (e.g. /p/99999999999999999999): not found, not a 500."""
@@ -57,11 +106,13 @@ def create_app(db_path=None, photos_root=None):
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals["footer"] = lambda: system.footer(db_path)
+    templates.env.globals["LOG_LABELS"] = {"pot_type": "Loại chậu", "retail": "Giá lẻ", "wholesale": "Giá sỉ", "note": "Ghi chú",
+                                           "hidden": "Ẩn (1 = ẩn)", "tags": "Thẻ", "delete_photo": "Xóa ảnh", "add_photo": "Thêm ảnh"}
     templates.env.globals["POSITIONS"] = [("bottom_right", "Dưới phải"), ("bottom_left", "Dưới trái"),
                                           ("top_right", "Trên phải"), ("top_left", "Trên trái")]
 
     def default_position(conn):
-        return conn.execute("SELECT stamp_position FROM collection WHERE code = 'lan'").fetchone()[0]
+        return layout.defaults(conn)["corner"]
 
     def pick(values, i, allowed=images.POSITIONS):
         """The i-th value from a form list if it is one of `allowed`, else None (= use the default)."""
@@ -74,7 +125,7 @@ def create_app(db_path=None, photos_root=None):
 
     def logo_context(conn):
         """For the photo pickers: is there a logo file, and what are the defaults."""
-        cfg = settings.logo_config(conn)
+        cfg = layout.defaults(conn)
         return {"has": images.logo_file(photos_root).is_file(), "mode": cfg["mode"], "position": cfg["position"]}
 
     def get_conn():
@@ -84,6 +135,29 @@ def create_app(db_path=None, photos_root=None):
         finally:
             conn.close()
 
+    def safe_next(n):
+        return n if n.startswith("/") and not n.startswith(("//", "/\\")) else "/"
+
+    @app.get("/dang-nhap")
+    def login_form(request: Request, next: str = "/he-thong"):
+        return templates.TemplateResponse(request, "login.html", {"next": safe_next(next), "error": ""})
+
+    @app.post("/dang-nhap")
+    def login(request: Request, password: str = Form(""), next: str = Form("/"), conn=Depends(get_conn)):
+        if auth.has_password(conn) and not auth.check_password(conn, password):
+            return templates.TemplateResponse(request, "login.html", {"next": safe_next(next), "error": "Sai mật khẩu."},
+                                              status_code=401)
+        r = RedirectResponse(safe_next(next), status_code=303)
+        if auth.has_password(conn):
+            r.set_cookie(auth.COOKIE, auth.make_cookie(conn), max_age=auth.DAYS * 86400, httponly=True, samesite="lax")
+        return r
+
+    @app.post("/dang-xuat")
+    def logout():
+        r = RedirectResponse("/", status_code=303)
+        r.delete_cookie(auth.COOKIE)
+        return r
+
     @app.get("/healthz")
     def healthz(conn=Depends(get_conn)):
         """For the watchdog: answers only if the web app AND the database both work."""
@@ -92,14 +166,17 @@ def create_app(db_path=None, photos_root=None):
 
     @app.get("/")
     def home(request: Request, q: str = "", style: str = "", flower: str = "", pot: str = "",
-             pmin: str = "", pmax: str = "", hidden: str = "", page: int = Query(1, ge=1), conn=Depends(get_conn)):
+             pmin: str = "", pmax: str = "", hidden: str = "", sort: str = "", tag: str = "",
+             plants: str = "", spikes: str = "", page: int = Query(1, ge=1), conn=Depends(get_conn)):
         items, total = search.search(conn, q=q, style=style, flower=flower, pot_type=pot, price_min=_int(pmin),
-                                     price_max=_int(pmax), page=page, show_hidden=bool(hidden))
-        params = {"q": q, "style": style, "flower": flower, "pot": pot, "pmin": pmin, "pmax": pmax, "hidden": hidden}
+                                     price_max=_int(pmax), page=page, show_hidden=bool(hidden), sort=sort, tag=tag,
+                                     plants=_int(plants), spikes=_int(spikes))
+        params = {"q": q, "style": style, "flower": flower, "pot": pot, "pmin": pmin, "pmax": pmax, "hidden": hidden,
+                  "tag": tag, "plants": plants, "spikes": spikes}
         return templates.TemplateResponse(request, "list.html", {
             "items": items, "total": total, "f": params, "opts": search.filter_options(conn),
             "more": page * search.PAGE_SIZE < total, "next_page": page + 1,
-            "active_filters": sum(1 for k, v in params.items() if v and k != "q")})
+            "sort": sort, "active_filters": sum(1 for k, v in params.items() if v and k != "q")})
 
     @app.get("/p/{product_id}")
     def product(request: Request, product_id: int, conn=Depends(get_conn)):
@@ -114,7 +191,7 @@ def create_app(db_path=None, photos_root=None):
         path = photos_root / rel if rel else None
         if path is None or not path.is_file():
             raise HTTPException(404)
-        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})   # always revalidate (ETag -> 304): photos change when main/corner/logo change
 
     # --- add a new arrangement ------------------------------------------------
 
@@ -194,6 +271,7 @@ def create_app(db_path=None, photos_root=None):
                                          logo_position=ph["logo_position"])
             if old and hide_old:
                 db.set_hidden(conn, from_id)
+                db.log_change(conn, from_id, "hidden", 0, 1, request.client.host if request.client else None)
             for i in sorted(range(len(saved)), key=lambda i: (i != main, i)):   # chosen main photo becomes _1
                 path, name = saved[i]
                 flag = 0 if i in internal else None          # None = collection default (sendable and postable)
@@ -211,6 +289,7 @@ def create_app(db_path=None, photos_root=None):
         return templates.TemplateResponse(request, "edit.html", {
             "v": v, "opts": search.filter_options(conn), "errors": errors or [], "saved": saved,
             "default_position": default_position(conn), "logo": logo_context(conn),
+            "admin": auth.is_admin(conn, request), "history": db.change_history(conn, pid),
             "f": form or {"pot": v["pot_type"], "retail": _money(v["retail"]), "wholesale": _money(v["wholesale"]),
                           "note": v["note"], "hide": v["hidden"]}}, status_code=status)
 
@@ -228,18 +307,26 @@ def create_app(db_path=None, photos_root=None):
 
     @app.post("/p/{pid}/sua")
     def edit_submit(request: Request, pid: int, pot_type: str = Form(""), retail_price: str = Form(""),
-                    wholesale_price: str = Form(""), note: str = Form(""), hide: str = Form(""),
-                    photo_id: list[int] = Form([]), internal: list[int] = Form([]), delete: list[int] = Form([]),
+                    wholesale_price: str = Form(""), note: str = Form(""), hide: str = Form(""), version: str = Form(""),
+                    tag: list[str] = Form([]), new_tag: str = Form(""), photo_id: list[int] = Form([]), internal: list[int] = Form([]), delete: list[int] = Form([]),
                     main: int = Form(0), photos: list[UploadFile] = File([]), new_internal: list[int] = Form([]),
                     position_existing: list[str] = Form([]), new_position: list[str] = Form([]),
                     logo_existing: list[str] = Form([]), logo_pos_existing: list[str] = Form([]),
                     new_logo: list[str] = Form([]), new_logo_pos: list[str] = Form([]), conn=Depends(get_conn)):
-        if search.edit_view(conn, pid) is None:
+        v = search.edit_view(conn, pid)
+        if v is None:
             raise HTTPException(404, "Không tìm thấy sản phẩm")
+        if version != v["version"]:                          # someone saved after this page was opened: show theirs, change nothing
+            return render_edit(request, conn, pid, ["Mẫu vừa được người khác sửa. Đã hiện giá trị mới nhất, hãy kiểm tra rồi lưu lại."],
+                               status=409)
+        admin = auth.is_admin(conn, request)                 # only the owner hides a product or deletes photos
+        ip = request.client.host if request.client else None
+        hidden = bool(hide) if admin else v["hidden"]
+        delete = delete if admin else []
         retail, e1 = entry.parse_int(retail_price, "Giá lẻ")
         wholesale, e2 = entry.parse_int(wholesale_price, "Giá sỉ")
         errors = [e for e in (e1, e2) if e]
-        form = {"pot": pot_type, "retail": retail_price, "wholesale": wholesale_price, "note": note, "hide": bool(hide)}
+        form = {"pot": pot_type, "retail": retail_price, "wholesale": wholesale_price, "note": note, "hide": hidden}
         with tempfile.TemporaryDirectory() as tmp:
             saved, upload_errors = entry.save_uploads([f for f in photos if f.filename], tmp)
             errors += upload_errors
@@ -247,28 +334,49 @@ def create_app(db_path=None, photos_root=None):
                 return render_edit(request, conn, pid, errors, form, status=422)
             try:
                 db.update_product(conn, pid, pot_type=pot_type or None, retail_price=retail, wholesale_price=wholesale,
-                                  note=note.strip() or None, hidden=bool(hide))
+                                  note=note.strip() or None, hidden=hidden)
             except ValueError as e:
                 return render_edit(request, conn, pid, [str(e)], form, status=422)
-            mine = {r[0] for r in conn.execute("SELECT id FROM photo WHERE product_id = ?", (pid,))}
+            old = {"pot_type": v["pot_type"], "retail": v["retail"], "wholesale": v["wholesale"], "note": v["note"],
+                   "hidden": int(v["hidden"])}
+            new = {"pot_type": pot_type, "retail": retail, "wholesale": wholesale, "note": note.strip(), "hidden": int(hidden)}
+            for k in new:
+                if new[k] != old[k]:
+                    db.log_change(conn, pid, k, old[k], new[k], ip)
+            old_tags, new_tags = db.set_tags(conn, pid, tag, new_tag)
+            if old_tags != new_tags:
+                db.log_change(conn, pid, "tags", ", ".join(old_tags), ", ".join(new_tags), ip)
+            problems = []                                    # a photo that fails must not stop the rest (price etc. are already saved)
+
+            def attempt(label, fn, *a, **kw):
+                try:
+                    fn(*a, **kw)
+                    return True
+                except Exception as e:
+                    problems.append(f"{label}: {e}")
+                    return False
+            mine = {r[0]: r[1] for r in conn.execute("SELECT id, photo_code FROM photo WHERE product_id = ?", (pid,))}
             for ph in photo_id:
                 if ph in mine and ph not in delete:
-                    images.set_internal(conn, ph, ph in internal)
+                    attempt(mine[ph], images.set_internal, conn, ph, ph in internal)
             for i, ph in enumerate(photo_id):                # other corner / logo choice: redraw from the original
                 if ph in mine and ph not in delete:
-                    images.restyle(conn, photos_root, ph, stamp_position=pick(position_existing, i),
-                                   logo=pick(logo_existing, i, images.LOGO_MODES),
-                                   logo_position=pick(logo_pos_existing, i, images.LOGO_POSITIONS))
+                    attempt(mine[ph], images.restyle, conn, photos_root, ph, stamp_position=pick(position_existing, i),
+                            logo=pick(logo_existing, i, images.LOGO_MODES),
+                            logo_position=pick(logo_pos_existing, i, images.LOGO_POSITIONS))
             for ph in delete:
-                if ph in mine:
-                    images.delete_photo(conn, photos_root, ph)
+                if ph in mine and attempt(mine[ph], images.delete_photo, conn, photos_root, ph):
+                    db.log_change(conn, pid, "delete_photo", mine[ph], None, ip)
             if main in mine and main not in delete:
-                images.make_main(conn, photos_root, main)
+                attempt(mine[main], images.make_main, conn, photos_root, main)
             for i, (path, name) in enumerate(saved):
                 flag = 0 if i in new_internal else None
-                images.add_photo(conn, pid, path, photos_root, shareable=flag, postable=flag, old_filename=name,
-                                 stamp_position=pick(new_position, i), logo=pick(new_logo, i, images.LOGO_MODES),
-                                 logo_position=pick(new_logo_pos, i, images.LOGO_POSITIONS))
+                if attempt(name, images.add_photo, conn, pid, path, photos_root, shareable=flag, postable=flag, old_filename=name,
+                           stamp_position=pick(new_position, i), logo=pick(new_logo, i, images.LOGO_MODES),
+                           logo_position=pick(new_logo_pos, i, images.LOGO_POSITIONS)):
+                    db.log_change(conn, pid, "add_photo", None, name, ip)
+        if problems:
+            return render_edit(request, conn, pid, ["Đã lưu phần còn lại, nhưng có ảnh chưa xử lý được:"] + problems)
         return RedirectResponse(f"/p/{pid}/sua?saved=1", status_code=303)
 
     # --- duplicate check while photos are being chosen --------------------------
@@ -305,6 +413,118 @@ def create_app(db_path=None, photos_root=None):
             return render_catalog(request, conn, {kind: errors}, typed={kind: (new_code, new_name)}, status=422)
         return RedirectResponse(f"/danh-muc?saved={kind}", status_code=303)
 
+    # --- trash, bulk prices, CSV (owner pages) ----------------------------------------
+
+    def render_trash(request, errors=None, saved="", n=0, status=200):
+        return templates.TemplateResponse(request, "trash.html", {
+            "items": images.trash_list(photos_root), "errors": errors or [], "saved": saved, "n": n,
+            "days": images.TRASH_DAYS}, status_code=status)
+
+    @app.get("/thung-rac")
+    def trash_page(request: Request, saved: str = "", n: int = 0):
+        return render_trash(request, saved=saved, n=n)
+
+    @app.get("/thung-rac/img/{name}")
+    def trash_image(name: str):
+        f = images.trash_thumb(photos_root, name)
+        if f is None:
+            raise HTTPException(404)
+        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+    @app.post("/thung-rac/khoi-phuc")
+    def trash_restore(request: Request, name: str = Form(""), conn=Depends(get_conn)):
+        try:
+            images.restore_from_trash(conn, photos_root, name)
+        except ValueError as e:
+            return render_trash(request, [str(e)], status=422)
+        return RedirectResponse("/thung-rac?saved=restored", status_code=303)
+
+    @app.post("/thung-rac/don")
+    def trash_purge():
+        return RedirectResponse(f"/thung-rac?saved=purged&n={images.purge_trash(photos_root)}", status_code=303)
+
+    def price_rows(conn, ids, change=None):
+        """Visible products with their prices; `change` = {field: function(old) -> new} adds the new prices."""
+        out = []
+        for i, f in search.facts(conn, batch.parse_ids(ids)).items():
+            r = f["row"]
+            if r["hidden"]:
+                continue
+            row = {"id": i, "code": r["code"], "retail": r["retail_price"], "wholesale": r["wholesale_price"]}
+            for fld in ("retail", "wholesale"):
+                row[fld + "_s"] = search.vnd(row[fld]) if row[fld] is not None else "—"
+                new = change[fld](row[fld]) if change and fld in change else row[fld]
+                row["new_" + fld] = new
+                row["new_" + fld + "_s"] = (search.vnd(new) if new is not None else "—") if new != row[fld] else ""
+            out.append(row)
+        return out
+
+    def render_bulk(request, conn, ids, *, mode="set", value="", fields=("retail",), errors=None, change=None, done=0, status=200):
+        rows = price_rows(conn, ids, change)
+        return templates.TemplateResponse(request, "bulk_price.html", {
+            "rows": rows, "ids": ",".join(str(r["id"]) for r in rows), "mode": mode, "value": value, "fields": fields,
+            "errors": errors or [], "preview": change is not None and not errors, "done": done}, status_code=status)
+
+    @app.get("/gia-hang-loat")
+    def bulk_form(request: Request, ids: str = "", done: int = 0, conn=Depends(get_conn)):
+        return render_bulk(request, conn, ids, done=done)
+
+    @app.post("/gia-hang-loat")
+    def bulk_apply(request: Request, ids: str = Form(""), mode: str = Form("set"), value: str = Form(""),
+                   field: list[str] = Form([]), confirm: str = Form(""), conn=Depends(get_conn)):
+        fields = [f for f in ("retail", "wholesale") if f in field]
+        errors = [] if fields else ["Chọn giá lẻ hoặc giá sỉ"]
+        fn = None
+        if mode == "pct":
+            try:
+                pct = float(value.strip().replace(",", "."))
+                if not -100 <= pct <= 1000:                  # also rejects nan
+                    raise ValueError
+            except ValueError:
+                errors.append("Phần trăm phải là số từ -100 đến 1000")
+            else:
+                fn = lambda old: None if old is None else min(entry.MAX_MONEY, max(0, round(old * (1 + pct / 100) / 1000) * 1000))
+        else:
+            new, e = entry.parse_int(value, "Giá mới")
+            if e or new is None:
+                errors.append(e or "Nhập giá mới")
+            fn = lambda old, new=new: new
+        if errors:
+            return render_bulk(request, conn, ids, mode=mode, value=value, fields=fields, errors=errors, status=422)
+        change = {f: fn for f in fields}
+        if not confirm:
+            return render_bulk(request, conn, ids, mode=mode, value=value, fields=fields, change=change)
+        ip = request.client.host if request.client else None
+        done = 0
+        for r in price_rows(conn, ids, change):
+            for f in fields:
+                if r["new_" + f] != r[f]:
+                    conn.execute(f"UPDATE product SET {f}_price = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (r["new_" + f], r["id"]))
+                    db.log_change(conn, r["id"], f, r[f], r["new_" + f], ip)
+                    done += 1
+        return RedirectResponse(f"/gia-hang-loat?ids={ids}&done={done}", status_code=303)
+
+    @app.get("/xuat-csv")
+    def export_csv(conn=Depends(get_conn)):
+        import csv
+        import io
+        from datetime import date
+        ids = [r[0] for r in conn.execute("SELECT id FROM product WHERE hidden = 0 ORDER BY id")]
+        tags = {}
+        for pid, name in conn.execute("SELECT pt.product_id, t.name FROM product_tag pt JOIN tag t ON t.id = pt.tag_id ORDER BY t.name"):
+            tags.setdefault(pid, []).append(name)
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["Mã", "Tên", "Hoa", "Số cây", "Số vòi", "Giá lẻ", "Giá sỉ", "Số ảnh", "Thẻ", "Ghi chú"])
+        for k in range(0, len(ids), 500):
+            for i, f in search.facts(conn, ids[k:k + 500]).items():
+                r = f["row"]
+                w.writerow([r["code"], f["name"], ", ".join(f"{search.flower_token(c, s)} x{p}" for c, s, p in f["flowers"]),
+                            f["plants"], f["spikes"], r["retail_price"] or "", r["wholesale_price"] or "", len(f["photos"]),
+                            ", ".join(tags.get(i, [])), r["note"] or ""])
+        return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="kho-anh-{date.today():%Y-%m-%d}.csv"'})
+
     # --- send several products at once ("Gửi loạt") -----------------------------
 
     @app.get("/gui-loat")
@@ -327,6 +547,30 @@ def create_app(db_path=None, photos_root=None):
 
     # --- logo on the sendable picture ----------------------------------------------
 
+    SHAPES = {"doc": (667, 1000), "vuong": (800, 800), "ngang": (1000, 667)}     # editor sample: 2:3, 1:1, 3:2
+
+    def sample_photo(conn, shape):
+        """A photo to judge the layout on (the newest sendable one, else a plain gradient), cut to the chosen shape."""
+        from PIL import Image, ImageOps
+        row = conn.execute(
+            "SELECT ph.original_path FROM photo ph JOIN product p ON p.id = ph.product_id"
+            " JOIN collection c ON c.id = p.collection_id WHERE p.hidden = 0 AND COALESCE(ph.shareable, c.default_shareable) = 1"
+            " ORDER BY ph.id DESC LIMIT 1").fetchone()
+        base = None
+        if row and (photos_root / row[0]).is_file():
+            with Image.open(photos_root / row[0]) as im:
+                im.load()
+                base = images.resize_long_edge(images.normalize(im), 1200)
+        if base is None:
+            base = Image.linear_gradient("L").resize((600, 800)).convert("RGB")
+        return ImageOps.fit(base, SHAPES.get(shape, SHAPES["doc"]), Image.LANCZOS)
+
+    def jpeg(im, quality=85):
+        from io import BytesIO
+        buf = BytesIO()
+        im.save(buf, "JPEG", quality=quality)
+        return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
     def render_logo(request, conn, *, errors=None, saved="", status=200):
         has = images.logo_file(photos_root).is_file()
         size = version = None
@@ -337,8 +581,8 @@ def create_app(db_path=None, photos_root=None):
             with Image.open(f) as im:
                 size = im.size
         return templates.TemplateResponse(request, "logo.html", {
-            "has_logo": has, "logo_size": size, "logo_version": version, "cfg": settings.logo_config(conn),
-            "logo_positions": LOGO_POSITION_NAMES, "errors": errors or [], "saved": saved}, status_code=status)
+            "has_logo": has, "logo_size": size, "logo_version": version, "layout": layout.load(conn),
+            "layout_default": layout.clean(None)[0], "errors": errors or [], "saved": saved}, status_code=status)
 
     @app.get("/cau-hinh-anh")
     def logo_page(request: Request, saved: str = "", conn=Depends(get_conn)):
@@ -370,41 +614,36 @@ def create_app(db_path=None, photos_root=None):
         return RedirectResponse("/cau-hinh-anh?saved=removed", status_code=303)
 
     @app.post("/cau-hinh-anh/luu")
-    def logo_save(request: Request, mode: str = Form(""), position: str = Form(""), width: str = Form(""),
-                  opacity: str = Form(""), conn=Depends(get_conn)):
-        errors = settings.save_logo_config(conn, mode, position, width, opacity)
+    async def layout_save(request: Request, conn=Depends(get_conn)):
+        """The editor sends the whole layout as JSON."""
+        try:
+            raw = await request.json()
+        except ValueError:
+            return JSONResponse({"errors": ["Dữ liệu gửi lên không đọc được"]}, status_code=422)
+        errors = layout.save(conn, raw)
         if errors:
-            return render_logo(request, conn, errors=errors, status=422)
-        return RedirectResponse("/cau-hinh-anh?saved=config", status_code=303)
+            return JSONResponse({"errors": errors}, status_code=422)
+        return {"ok": True}
+
+    @app.get("/cau-hinh-anh/mau.jpg")
+    def layout_sample(shape: str = "doc", conn=Depends(get_conn)):
+        """The sample photo alone: the editor lays its draggable blocks over it."""
+        return jpeg(sample_photo(conn, shape))
 
     @app.get("/cau-hinh-anh/xem-truoc")
-    def logo_preview(mode: str = "color", position: str = "top_left", width: int = 22, opacity: int = 90,
-                     conn=Depends(get_conn)):
-        """The sample photo drawn with the values in the form (nothing is saved)."""
-        from io import BytesIO
-        from PIL import Image
-        row = conn.execute(
-            "SELECT ph.original_path FROM photo ph JOIN product p ON p.id = ph.product_id"
-            " JOIN collection c ON c.id = p.collection_id WHERE p.hidden = 0 AND COALESCE(ph.shareable, c.default_shareable) = 1"
-            " ORDER BY ph.id DESC LIMIT 1").fetchone()
-        base = None
-        if row and (photos_root / row[0]).is_file():
-            with Image.open(photos_root / row[0]) as im:
-                im.load()
-                base = images.resize_long_edge(images.normalize(im), 800)
-        if base is None:                                       # no photo yet: a plain gradient to judge size and place
-            base = Image.linear_gradient("L").resize((600, 800)).convert("RGB")
+    def layout_preview(l: str = "", shape: str = "doc", conn=Depends(get_conn)):
+        """The sample photo drawn for real with the layout in `l` (JSON; nothing is saved)."""
+        import json
+        try:
+            lay, errors = layout.clean(json.loads(l)) if l else (layout.load(conn), [])
+        except ValueError:
+            lay, errors = layout.load(conn), []
+        if errors:
+            raise HTTPException(422, "; ".join(errors))
         rules = conn.execute("SELECT * FROM collection WHERE code = 'lan'").fetchone()
-        spec = None
-        if mode in ("color", "white") and position in images.LOGO_POSITIONS:
-            image = images._load_logo(photos_root)
-            if image is not None:
-                spec = {"image": image, "mode": mode, "position": position, "width_pct": min(60, max(5, width)),
-                        "opacity": min(100, max(10, opacity))}
-        out = images._compose(base, "V3-45-TC-01", rules, None, spec)
-        buf = BytesIO()
-        out.save(buf, "JPEG", quality=85)
-        return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+        out = images._compose(sample_photo(conn, shape), "V3-LL-9001", rules,
+                              {"layout": lay, "logo": images._load_logo(photos_root), "mode": None, "slot": None, "corner": None})
+        return jpeg(out)
 
     @app.post("/cau-hinh-anh/ap-dung")
     def logo_apply():
@@ -512,4 +751,6 @@ if __name__ == "__main__":
     import uvicorn
     host, port = os.environ.get("KHO_HOST", "0.0.0.0"), int(os.environ.get("KHO_PORT", "8000"))
     print(f"Kho ảnh chậu lan: http://{lan_ip()}:{port}  (trên máy này: http://localhost:{port})", flush=True)
-    uvicorn.run(create_app(), host=host, port=port, access_log=False)
+    app = create_app()
+    rerender.start_if_stale(os.environ.get("KHO_DB", db.DEFAULT_DB), Path(os.environ.get("KHO_PHOTOS", "photos")))
+    uvicorn.run(app, host=host, port=port, access_log=False)

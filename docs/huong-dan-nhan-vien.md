@@ -35,9 +35,9 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ 
 
 > Mã đã lưu thì **không đổi được**. Nhập nhầm hoa hoặc số cây thì phải tạo mẫu mới.
 
-**Mã đè lên logo hay chủ thể?** Mỗi ảnh có ô **Vị trí mã**: chọn góc khác (dưới trái, trên phải, trên trái). Chữ "mã" nhỏ trên ảnh xem trước cho biết mã sẽ nằm ở đâu.
+**Mã đè lên chủ thể?** Mỗi ảnh có ô **Vị trí mã**: chọn góc khác (dưới trái, trên phải, trên trái). Chữ "mã" nhỏ trên ảnh xem trước cho biết mã sẽ nằm ở đâu. Ảnh nào cũng tự có logo và mã theo kiểu của cửa hàng (chủ chỉnh ở mục Logo).
 
-**Ảnh chụp bằng điện thoại, chưa có logo cửa hàng?** Ở ô **Logo** của ảnh chọn *Logo màu* (ảnh sáng) hoặc *Logo trắng* (ảnh nền tối). Ảnh studio đã có logo sẵn thì để *Không logo*.
+**Ảnh studio đã có logo sẵn?** Ở ô **Logo** của ảnh chọn *Không logo*, kẻo bị hai logo. Ảnh chụp bằng điện thoại chưa có logo thì để mặc định, hoặc chọn *Logo màu* (ảnh sáng) hay *Logo trắng* (ảnh nền tối).
 
 **Báo "Ảnh này có thể đã được nhập"?** Ảnh đó đã có trong kho, bấm tên mẫu trong thông báo để xem. Nếu đúng là ảnh trùng thì bấm × bỏ ảnh đó.
 

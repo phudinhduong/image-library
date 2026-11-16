@@ -140,3 +140,20 @@ class Details(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ErrorsAndAccess(Base):
+    def test_missing_product_shows_a_page_for_people_but_json_for_scripts(self):
+        r = self.client.get("/p/99999", headers={"accept": "text/html"})
+        self.assertEqual(r.status_code, 404)
+        self.assertIn("Về Tra cứu", r.text)
+        self.assertIn("detail", self.client.get("/p/99999").json())
+
+    def test_photos_are_revalidated_not_cached_for_an_hour(self):
+        self.assertNotIn("max-age", self.client.get("/img/none").headers.get("cache-control", ""))
+
+    def test_tailscale_devices_reach_only_the_api(self):
+        ts = TestClient(create_app(Path(self.tmp.name) / "kho.db", Path(self.tmp.name) / "photos"), client=("100.100.1.1", 5))
+        self.assertEqual(ts.get("/").status_code, 403)
+        self.assertEqual(ts.get("/cau-hinh-api").status_code, 403)
+        self.assertEqual(ts.get("/healthz").status_code, 200)

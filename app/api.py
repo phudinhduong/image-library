@@ -164,11 +164,12 @@ def register(app, get_conn, photos_root):
 
     @app.get("/api/v1/products")
     def products(request: Request, q: str = "", style: str = "", flower: str = "", pot: str = "",
-                 pmin: int | None = None, pmax: int | None = None, page: int = Query(1, ge=1),
+                 pmin: int | None = None, pmax: int | None = None, tag: str = "", plants: int | None = None,
+                 spikes: int | None = None, page: int = Query(1, ge=1),
                  key=Depends(current_key), conn=Depends(get_conn)):
         need(key, "products")
         price_filters = {"price_min": pmin, "price_max": pmax} if "prices" in key["scopes"] else {}
-        items, total = search.search(conn, q=q, style=style, flower=flower, pot_type=pot, page=page,
+        items, total = search.search(conn, q=q, style=style, flower=flower, pot_type=pot, page=page, tag=tag, plants=plants, spikes=spikes,
                                      show_hidden="hidden" in key["scopes"], **price_filters)
         facts = search.facts(conn, [it["id"] for it in items])
         return {"total": total, "page": page, "page_size": search.PAGE_SIZE,
@@ -204,7 +205,8 @@ def register(app, get_conn, photos_root):
         opts = search.filter_options(conn)
         return {"styles": [{"code": c, "name": n} for c, n in opts["styles"]],
                 "pot_types": [{"code": c, "name": n} for c, n in opts["pot_types"]],
-                "flowers": opts["flowers"]}
+                "flowers": opts["flowers"],
+                "tags": [{"code": c, "name": n} for c, n in opts["tags"]]}
 
     def batch_items(conn, key, codes, photos):
         ids, unknown = batch.ids_for_codes(conn, codes)

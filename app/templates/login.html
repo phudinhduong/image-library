@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập chủ · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<main class="addform">
+  <h1>Đăng nhập chủ</h1>
+  <p class="hint">Các trang cấu hình, danh mục, hệ thống và việc xóa ảnh, ẩn mẫu cần mật khẩu chủ. Tra cứu và thêm mẫu thì không.</p>
+  {% if error %}<ul class="errors" role="alert"><li>{{ error }}</li></ul>{% endif %}
+  <form method="post" action="/dang-nhap">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Mật khẩu <input type="password" name="password" autofocus autocomplete="current-password"></label>
+    <button type="submit" class="primary">Đăng nhập</button>
+  </form>
+</main>
+{% endblock %}

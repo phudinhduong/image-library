@@ -15,6 +15,7 @@
     <button type="button" data-copy="{{ text }}">Chép tất cả mô tả</button>
     {% if photo_codes %}<button type="button" id="share" data-photos="{{ photo_codes | join(',') }}">Gửi {{ photo_codes | length }} ảnh</button>{% endif %}
     {% if photo_codes %}<a class="btn ghost" href="/gui-loat/zip?ids={{ ids }}{% if all_photos %}&anh=tat-ca{% endif %}">Tải ZIP</a>{% endif %}
+    <a class="btn ghost" href="/gia-hang-loat?ids={{ ids }}">Sửa giá các mẫu này</a>
     <button type="button" class="ghostbtn" data-unpick-all>Bỏ chọn tất cả</button>
   </div>
   <p id="msg" role="status"></p>

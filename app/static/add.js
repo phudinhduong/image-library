@@ -2,15 +2,74 @@
   const $ = (s, r = document) => r.querySelector(s);
 
   // --- Add form only: flower rows and the live code preview --------------------------------------
+  // --- Money inputs (add and edit pages): "đ" outside the box, dots added when leaving it, a typed "đ" is accepted by the server.
+  const fmtMoney = v => { const d = v.replace(/\D/g, ''); return d ? Number(d).toLocaleString('vi-VN') : ''; };
+  document.querySelectorAll('input[data-money]').forEach(inp => {
+    const wrap = Object.assign(document.createElement('div'), { className: 'money' });
+    inp.replaceWith(wrap);
+    wrap.append(inp, Object.assign(document.createElement('span'), { textContent: 'đ', ariaHidden: 'true' }));
+    inp.addEventListener('blur', () => { if (/^[\d.,\sđĐ₫]*$/.test(inp.value)) inp.value = fmtMoney(inp.value); });
+    if (/^[\d.,\sđĐ₫]*$/.test(inp.value)) inp.value = fmtMoney(inp.value);
+  });
+
   const form = $('#addform');
   if (form) {
     const rows = $('#flowers'), out = $('#codepreview');
-    $('#addflower').addEventListener('click', () => {
-      rows.append($('#flowerrow').content.cloneNode(true));
-      rows.lastElementChild.querySelector('input').focus();
-    });
+    // Spikes per plant: two buttons, the choice lives in a hidden input (the server reads flower_spikes in row order).
+    const setSpikes = (row, v) => {
+      row.querySelector('[name=flower_spikes]').value = v;
+      row.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(v))));
+    };
+    const addRow = () => { rows.append($('#flowerrow').content.cloneNode(true)); setSpikes(rows.lastElementChild, 1); return rows.lastElementChild; };
+    [...rows.children].forEach(r => setSpikes(r, r.querySelector('[name=flower_spikes]').value));
+    $('#addflower').addEventListener('click', () => addRow().querySelector('input').focus());
     rows.addEventListener('click', e => {
+      const b = e.target.closest('.seg button');
+      if (b) { setSpikes(b.closest('.fl'), b.dataset.v); showCode(); }
       if (e.target.matches('.rm') && rows.children.length > 1) { e.target.closest('.fl').remove(); showCode(); }
+    });
+    // Enter walks through the rows instead of submitting: code -> plants -> next row (a new one after the last).
+    rows.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || !e.target.matches('input')) return;
+      e.preventDefault();
+      const row = e.target.closest('.fl');
+      if (e.target.name === 'flower_code') return row.querySelector('[name=flower_plants]').focus();
+      if (!e.target.value.trim()) return form.elements.maker.focus();
+      (row.nextElementSibling || addRow()).querySelector('input').focus();
+    });
+
+    // Problems are shown next to the box they belong to; the server still checks everything again.
+    const fieldError = (el, text) => {
+      const old = (el.closest('.money') || el).nextElementSibling;
+      if (old?.classList.contains('ferr')) old.remove();
+      el.removeAttribute('aria-invalid');
+      if (!text) return;
+      el.setAttribute('aria-invalid', 'true');
+      (el.closest('.money') || el).after(Object.assign(document.createElement('p'), { className: 'ferr', textContent: text }));
+    };
+    form.addEventListener('input', e => { if (e.target.matches('[aria-invalid]')) fieldError(e.target, ''); });
+    form.addEventListener('change', e => { if (e.target.matches('[aria-invalid]')) fieldError(e.target, ''); });
+    form.addEventListener('submit', e => {
+      const bad = [];
+      const flag = (el, t) => { fieldError(el, t); bad.push(el); };
+      form.querySelectorAll('.ferr').forEach(p => p.remove());
+      form.querySelectorAll('[aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
+      if (!form.elements.style.value) flag(form.elements.style, 'Chọn kiểu trồng');
+      let any = false;
+      for (const r of rows.children) {
+        const c = r.querySelector('[name=flower_code]'), n = r.querySelector('[name=flower_plants]');
+        const code = c.value.trim(), plants = n.value.trim();
+        if (!code && !plants) continue;
+        any = true;
+        if (!code) flag(c, 'Nhập mã hoa');
+        if (!/^[1-9]\d*$/.test(plants)) flag(n, code ? 'Nhập số cây của ' + code.toUpperCase() : 'Nhập số cây');
+      }
+      if (!any) flag(rows.querySelector('[name=flower_code]'), 'Nhập ít nhất một loại hoa');
+      for (const [name, label] of [['retail_price', 'Giá lẻ'], ['wholesale_price', 'Giá sỉ']]) {
+        const el = form.elements[name];
+        if (el.value.trim() && !/^[\d.,\s]+(đ|vnđ|vnd|₫)?$/i.test(el.value.trim())) flag(el, label + ' chỉ gồm chữ số');
+      }
+      if (bad.length) { e.preventDefault(); bad[0].focus(); }
     });
     // A code never changes after it is issued, so show it before saving.
     let timer;
@@ -25,6 +84,61 @@
     }
     form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(showCode, 250); });
     showCode();
+  }
+
+  // --- "Điền nhanh": the server reads one line of text, the form is filled in, staff review and press Lưu.
+  let setInternal = () => {};                                 // set below once the photo picker exists
+  let quickInternal = false;                                  // line said "thiệp"/"nội bộ": photos chosen later start as internal
+  // Two steps: "Xem trước" shows what was understood as chips, "Điền vào form" applies it.
+  const qgo = $('#quickgo');
+  let parsed = null;
+  if (qgo && form) {
+    const chips = $('#quickchips'), msg = $('#quickmsg');
+    const optText = (name, v) => v ? [...form.elements[name].options].find(o => o.value === v)?.textContent || v : '';
+    const reset = () => { parsed = null; qgo.textContent = 'Xem trước'; chips.hidden = true; };
+    $('#quicktext').addEventListener('input', reset);
+    qgo.addEventListener('click', async () => {
+      if (parsed) {                                              // step 2: apply
+        const j = parsed, set = (name, v) => { const e = form.elements[name]; if (e) e.value = v || ''; };
+        const rows = $('#flowers');
+        if (j.flowers.length) {
+          rows.replaceChildren();
+          for (const [c, sp, n] of j.flowers) {
+            rows.append($('#flowerrow').content.cloneNode(true));
+            const r = rows.lastElementChild;
+            r.querySelector('[name=flower_code]').value = c;
+            r.querySelector('[name=flower_plants]').value = n;
+            r.querySelector('[name=flower_spikes]').value = sp;
+            r.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(sp))));
+          }
+        }
+        set('style', j.style); set('maker', j.maker); set('pot_type', j.pot_type);
+        set('retail_price', j.retail == null ? '' : j.retail.toLocaleString('vi-VN'));
+        set('wholesale_price', j.wholesale == null ? '' : j.wholesale.toLocaleString('vi-VN'));
+        set('note', j.note);
+        quickInternal = j.internal;
+        setInternal(j.internal);
+        form.dispatchEvent(new Event('input'));
+        reset();
+        return;
+      }
+      const fd = new FormData();
+      fd.append('text', $('#quicktext').value);
+      let j;
+      try { j = await (await fetch('/them/doc-nhanh', { method: 'POST', body: fd })).json(); } catch { return; }
+      msg.replaceChildren(...[...j.errors, ...j.warnings].map(t => Object.assign(document.createElement('li'), { textContent: t })));
+      msg.hidden = !msg.children.length;
+      const parts = [
+        ...j.flowers.map(([c, sp, n]) => ['Hoa', `${c} ×${n}${sp == 2 ? ' (2 vòi)' : ''}`]),
+        ['Kiểu', optText('style', j.style)], ['Thợ', optText('maker', j.maker)], ['Chậu', optText('pot_type', j.pot_type)],
+        ['Giá lẻ', j.retail == null ? '' : j.retail.toLocaleString('vi-VN') + 'đ'],
+        ['Giá sỉ', j.wholesale == null ? '' : j.wholesale.toLocaleString('vi-VN') + 'đ'],
+        ['Ghi chú', j.note], ['Ảnh', j.internal ? 'chỉ nội bộ' : '']].filter(([, v]) => v);
+      chips.replaceChildren(...parts.map(([k, v]) => Object.assign(document.createElement('span'), { className: 'chip', innerHTML: '<b></b> <i></i>' })));
+      parts.forEach(([k, v], i) => { chips.children[i].firstChild.textContent = k; chips.children[i].lastChild.textContent = v; });
+      chips.hidden = !parts.length;
+      if (parts.length) { parsed = j; qgo.textContent = 'Điền vào form'; }
+    });
   }
 
   // --- Photo picker (add and edit pages). Each selection is appended, so several camera shots can be added one by one.
@@ -107,8 +221,9 @@
     }));
   }
 
+  setInternal = on => { items.forEach(it => { it.internal = on; }); render(); };
   input.addEventListener('change', () => {
-    const added = [...input.files].map(file => ({ file, internal: false, position: defaultPos, logo: defLogo, logoPos: defLogoPos, dup: null }));
+    const added = [...input.files].map(file => ({ file, internal: quickInternal, position: defaultPos, logo: defLogo, logoPos: defLogoPos, dup: null }));
     items = items.concat(added);
     render();
     added.forEach(check);

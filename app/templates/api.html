@@ -79,7 +79,7 @@
   <section class="panel">
     <h2>Cách dùng API</h2>
     <p>Địa chỉ trong wifi cửa hàng: <code>{{ base_lan }}</code></p>
-    <p class="hint">Gửi khóa trong header <code>Authorization: Bearer &lt;khóa&gt;</code> (hoặc <code>X-API-Key</code>, hoặc thêm <code>?key=&lt;khóa&gt;</code>). Mọi đường dẫn chỉ đọc, trả về JSON.</p>
+    <p class="hint">Gửi khóa trong header <code>Authorization: Bearer &lt;khóa&gt;</code> (hoặc <code>X-API-Key</code>, hoặc thêm <code>?key=&lt;khóa&gt;</code>). Các đường dẫn trả về JSON; chỉ <code>nhap-nhanh</code> (quyền Thêm mẫu, mặc định tắt) tạo dữ liệu, còn lại chỉ đọc.</p>
     <table class="cat endpoints">
       <thead><tr><th>Đường dẫn</th><th>Cần quyền</th><th>Việc</th></tr></thead>
       <tbody>

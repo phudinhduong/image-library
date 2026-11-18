@@ -1,5 +1,6 @@
-"""Read-only JSON API for outside programs (the owner's AI assistant), protected by API keys.
+"""JSON API for outside programs (the owner's AI assistant), protected by API keys.
 
+Mostly read-only; the `write` permission (off by default) also lets a key add a product by quick entry.
 Keys and their permissions are managed on the "/cau-hinh-api" page, so access changes need no code change.
 A key is sent as  Authorization: Bearer <key>,  X-API-Key: <key>,  or  ?key=<key>.
 Only a sha256 of each key is stored; the key itself is shown once when it is created.
@@ -7,12 +8,14 @@ Only a sha256 of each key is stored; the key itself is shown once when it is cre
 import hashlib
 import json
 import secrets
+import sqlite3
+import tempfile
 from urllib.parse import urlencode
 
-from fastapi import Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse, Response
+from fastapi import Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 
-from app import batch, search
+from app import batch, db, entry, images, quick, search
 
 # (name, label, description, on by default for a new key)
 SCOPES = [
@@ -24,6 +27,7 @@ SCOPES = [
     ("internal_photos", "Ảnh chỉ nội bộ", "Thấy cả ảnh có thiệp, tên khách. Không nên bật cho chương trình gửi ảnh cho khách", False),
     ("catalog", "Danh mục", "Đọc danh sách kiểu trồng, loại chậu, mã hoa", True),
     ("batch", "Gửi loạt", "Lấy ảnh và mô tả của nhiều mẫu một lần, kể cả file ZIP", True),
+    ("write", "Thêm mẫu", "Tạo mẫu mới từ một dòng nhập nhanh kèm ảnh (POST nhap-nhanh). Chỉ bật cho khóa của chương trình nhận tin nhân viên", False),
     ("url_key", "Gắn khóa vào link ảnh", "Link ảnh trả về có sẵn ?key=, dùng ngay không cần header. Tiện nhưng ai có link là xem được ảnh", False),
 ]
 SCOPE_NAMES = [s[0] for s in SCOPES]
@@ -36,6 +40,7 @@ ENDPOINTS = [
     ("/api/v1/photos/{mã ảnh}", "photos", "File ảnh có mã (JPG). Thêm ?size=thumb để lấy ảnh nhỏ", ""),
     ("/api/v1/catalog", "catalog", "Danh sách kiểu trồng, loại chậu, mã hoa", ""),
     ("/api/v1/batch", "batch", "Nhiều mẫu một lần: codes=mã1,mã2 ; photos=main (ảnh chính) hoặc all", "?codes=V3-9-LL-01&photos=main"),
+    ("/api/v1/nhap-nhanh", "write", "POST (multipart): text, message_id, sender, photos, dry_run=1 chỉ đọc và xem trước. 201 = đã tạo, 200 = đọc xong hoặc tin này đã tạo rồi, 422 = lỗi (errors)", ""),
     ("/api/v1/batch.zip", "batch", "Như trên nhưng trả về file ZIP (ảnh và mo-ta.txt)", "?codes=V3-9-LL-01"),
 ]
 
@@ -124,7 +129,9 @@ def product_json(f, scopes, base, token):
     out = {"id": r["id"], "code": r["code"], "name": f["name"],
            "style": {"code": r["style"], "name": r["style_name"]},
            "pot_type": {"code": r["pot_type"], "name": r["pot_name"]} if r["pot_type"] else None,
-           "flowers": [{"code": c, "spikes": s, "plants": p, "label": search.flower_token(c, s)} for c, s, p in f["flowers"]],
+           "maker": {"code": r["maker"], "name": r["maker_name"]} if r["maker"] else None,
+           "flowers": [{"code": c, "spikes": s, "plants": p, "label": search.flower_token(c, s), "color": f["colors"].get(c, "")}
+                       for c, s, p in f["flowers"]],
            "plants": f["plants"], "spikes": f["spikes"], "note": r["note"],
            "created_at": _iso(r["created_at"]), "updated_at": _iso(r["updated_at"]), "page_url": f"{base}/p/{r['id']}"}
     if "prices" in scopes:
@@ -232,6 +239,46 @@ def register(app, get_conn, photos_root):
                 p["photos"] = [ph for ph in p["photos"] if ph["code"] in chosen]
             out.append(p)
         return {"items": out, "text": batch.combined_text(items), "not_found": not_found}
+
+    @app.post("/api/v1/nhap-nhanh")
+    def quick_entry(request: Request, text: str = Form(""), message_id: str = Form(""), sender: str = Form(""),
+                    dry_run: str = Form(""), photos: list[UploadFile] = File([]),
+                    key=Depends(current_key), conn=Depends(get_conn)):
+        """One staff message (text + photos) -> a new product. Nothing is created when anything is wrong."""
+        need(key, "write")
+        parsed = quick.parse(conn, text)
+        if dry_run.strip() in ("1", "true"):
+            return parsed
+        message_id, sender = message_id.strip(), sender.strip()
+        errors = list(parsed["errors"]) + (["Thiếu message_id"] if not message_id else []) + (["Thiếu sender"] if not sender else [])
+        dup = conn.execute("SELECT q.product_id, p.code FROM quick_entry q JOIN product p ON p.id = q.product_id"
+                           " WHERE q.message_id = ?", (message_id,)).fetchone() if message_id else None
+        if dup:
+            return {"duplicate": True, "id": dup["product_id"], "code": dup["code"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            saved, upload_errors = entry.save_uploads([f for f in photos if f.filename], tmp)
+            errors += upload_errors
+            if errors:
+                return JSONResponse({"errors": errors}, status_code=422)
+            try:
+                pid, code = db.create_arrangement(conn, [tuple(x) for x in parsed["flowers"]], parsed["style"],
+                                                  pot_type=parsed["pot_type"], retail_price=parsed["retail"],
+                                                  wholesale_price=parsed["wholesale"], note=parsed["note"] or None,
+                                                  maker=parsed["maker"])
+                conn.execute("INSERT INTO quick_entry (message_id, product_id, text, sender) VALUES (?,?,?,?)",
+                             (message_id, pid, text, sender))
+            except (ValueError, sqlite3.IntegrityError) as e:
+                return JSONResponse({"errors": [str(e)]}, status_code=422)
+            db.log_change(conn, pid, "quick_created", None, text, ip=f"api:{key['name']}:{sender}")
+            warnings, done = list(parsed["warnings"]), []
+            for path, name in saved:                       # a photo that fails must not undo the product (it is already numbered)
+                try:
+                    flag = 0 if parsed["internal"] else None
+                    done.append(images.add_photo(conn, pid, path, photos_root, shareable=flag, postable=flag, old_filename=name))
+                except Exception as e:
+                    warnings.append(f"Ảnh «{name}» chưa xử lý được: {e}")
+        return JSONResponse({"id": pid, "code": code, "url": f"{base(request)}/p/{pid}", "photos": done, "warnings": warnings},
+                            status_code=201)
 
     @app.get("/api/v1/batch.zip")
     def batch_zip(codes: str = "", photos: str = "main", key=Depends(current_key), conn=Depends(get_conn)):

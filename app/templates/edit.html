@@ -20,6 +20,13 @@
 
   <form method="post" action="/p/{{ v.id }}/sua" enctype="multipart/form-data">
     <input type="hidden" name="version" value="{{ v.version }}">
+    <label>Thợ làm <span class="opt">tùy chọn</span>
+      <select name="maker">
+        <option value="">Chưa ghi</option>
+        {% for code, name in opts.makers %}<option value="{{ code }}" {% if f.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </label>
+
     <label>Loại chậu
       <select name="pot_type">
         <option value="">Chưa rõ</option>
@@ -29,9 +36,9 @@
     </label>
     <div class="two">
       <label><span>Giá lẻ (đ) <span class="opt">tùy chọn</span></span>
-        <input name="retail_price" value="{{ f.retail }}" inputmode="numeric"></label>
+        <input name="retail_price" value="{{ f.retail }}" inputmode="numeric" data-money></label>
       <label><span>Giá sỉ (đ) <span class="opt">tùy chọn</span></span>
-        <input name="wholesale_price" value="{{ f.wholesale }}" inputmode="numeric"></label>
+        <input name="wholesale_price" value="{{ f.wholesale }}" inputmode="numeric" data-money></label>
     </div>
     <label><span>Ghi chú <span class="opt">tùy chọn</span></span>
       <textarea name="note" rows="2">{{ f.note }}</textarea></label>

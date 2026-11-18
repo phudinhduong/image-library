@@ -22,6 +22,14 @@
           <input name="pmin" inputmode="numeric" value="{{ f.pmin }}" placeholder="0"></label>
         <label>Giá đến (đ)
           <input name="pmax" inputmode="numeric" value="{{ f.pmax }}" placeholder="không giới hạn"></label>
+        <label>Thợ làm
+          <select name="maker"><option value="">Tất cả</option>
+            {% for code, name in opts.makers %}<option value="{{ code }}" {% if f.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select></label>
+        <label>Màu hoa
+          <select name="color"><option value="">Tất cả</option>
+            {% for c in opts.colors %}<option value="{{ c }}" {% if f.color == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+          </select></label>
         <label>Thẻ
           <select name="tag"><option value="">Tất cả</option>
             {% for code, name in opts.tags %}<option value="{{ code }}" {% if f.tag == code %}selected{% endif %}>{{ name }}</option>{% endfor %}

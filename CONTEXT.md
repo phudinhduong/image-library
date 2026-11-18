@@ -337,6 +337,7 @@ D:\image-library\
 
 | Ngày | Quyết định |
 |---|---|
+| 2026-11-18 | **Nhập nhanh, thợ làm, màu hoa, bảng nội bộ (làm xong theo `docs/nhap-nhanh.md`, chưa lên server thật).** Migration 0010: `product.maker`, bảng `quick_entry` (chống tạo trùng theo `message_id`), danh mục `maker` và `flower` (màu theo mã hoa; mã hoa mới tự vào danh mục với màu trống). `app/quick.py`: `parse()` đọc một dòng, dùng chung cho ô "Điền nhanh" trên `/them` (`POST /them/doc-nhanh`) và API ghi `POST /api/v1/nhap-nhanh` (quyền `write`, mặc định tắt; `dry_run=1` chỉ xem trước; 201 đã tạo, 200 trùng `message_id`, 422 lỗi). Trang `/bang` mở cho nhân viên, giá sỉ và nút CSV chỉ khi chủ đăng nhập (`/xuat-csv` vẫn khóa, nhận cùng bộ lọc). Câu hỏi mở mục 9 chưa chốt nên đang mặc định: mỗi mã hoa một màu, "bầu" = cây, tin không ảnh vẫn tạo được. Chưa làm: nối Javis, bảng ngày lệch múi giờ chưa thử trên máy thật. 185 test qua |
 | 2026-11-04 | Mã dạng kết hợp: `[Kiểu][Size]-[STT]`, thuộc tính để ở cột riêng (phương án 3, tham khảo cách tách mã và đặc tính của Floricode/VBN) |
 | 2026-11-04 | Lưu số cây + tổng cành + cơ cấu cành |
 | 2026-11-04 | Tên file ảnh = mã + `_số ảnh`; mã hiển thị trên ảnh; chèn thủ công trước, tự động sau |

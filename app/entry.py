@@ -16,7 +16,12 @@ MAX_CODE = 12                  # flower code length: the code becomes part of fi
 
 def parse_int(s, label, *, minimum=0, maximum=MAX_MONEY):
     """Optional whole number; '1.500.000' and '1,500,000' are accepted. Returns (value|None, error|None)."""
-    s = (s or "").strip().replace(".", "").replace(",", "").replace(" ", "")
+    s = (s or "").strip().lower()
+    for unit in ("vnđ", "vnd", "đ", "₫"):                      # a unit typed or pasted after the number is fine
+        if s.endswith(unit):
+            s = s[:-len(unit)]
+            break
+    s = s.replace(".", "").replace(",", "").replace(" ", "")
     if not s:
         return None, None
     if not s.isdigit() or int(s) < minimum:

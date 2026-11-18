@@ -19,6 +19,7 @@
     </a>
     <nav aria-label="Chức năng">
       <a href="/" {% if path == '/' or path.startswith('/p/') %}aria-current="page"{% endif %}>Tra cứu</a>
+      <a href="/bang" {% if path.startswith('/bang') %}aria-current="page"{% endif %}>Bảng</a>
       <a href="/them" {% if path.startswith('/them') %}aria-current="page"{% endif %}>Thêm<span class="long"> mẫu</span></a>
       <a href="/danh-muc" {% if path.startswith('/danh-muc') %}aria-current="page"{% endif %}>Danh mục</a>
       <a href="/he-thong" {% if path.startswith('/he-thong') or path.startswith('/huong-dan') %}aria-current="page"{% endif %}>Hệ thống</a>

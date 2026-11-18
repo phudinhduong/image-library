@@ -27,6 +27,8 @@ class Parse(unittest.TestCase):
 
     def test_prices(self):
         self.assertEqual(entry.parse_int("1.500.000", "x"), (1500000, None))
+        self.assertEqual(entry.parse_int("1.500.000đ", "x"), (1500000, None))
+        self.assertEqual(entry.parse_int("2 000 VND", "x"), (2000, None))
         self.assertEqual(entry.parse_int(" ", "x"), (None, None))
         self.assertIsNotNone(entry.parse_int("-5", "Giá lẻ")[1])
         self.assertIsNotNone(entry.parse_int("abc", "Giá lẻ")[1])

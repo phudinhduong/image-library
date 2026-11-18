@@ -1,0 +1,88 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app import auth, db, search
+from app.main import create_app
+
+
+class Table(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.db_path = root / "kho.db"
+        self.client = TestClient(create_app(self.db_path, root / "photos"))
+        self.conn = db.connect(self.db_path)
+        self.addCleanup(self.conn.close)
+        self.conn.execute("INSERT INTO category (kind, code, name) VALUES ('maker','KH','Khánh'),('flower','V3','Trắng'),('flower','A33','Tím')")
+        self.a = db.create_arrangement(self.conn, [("V3", 1, 4)], "LL", maker="KH", retail_price=900000, wholesale_price=700000)
+        self.b = db.create_arrangement(self.conn, [("A33", 1, 2)], "TC", retail_price=1500000)
+        self.c = db.create_arrangement(self.conn, [("V3", 1, 1)], "TT")
+        db.set_hidden(self.conn, self.c[0])
+
+    def codes(self, **kw):
+        return [r["code"] for r in search.table(self.conn, **kw)[0]]
+
+    def test_filters(self):
+        self.assertEqual(sorted(self.codes()), sorted([self.a[1], self.b[1]]))                       # hidden left out
+        self.assertEqual(self.codes(maker="KH"), [self.a[1]])
+        self.assertEqual(self.codes(color="trắng"), [self.a[1]])
+        self.assertEqual(self.codes(q="tim"), [self.b[1]])
+        self.assertEqual(self.codes(status="hidden"), [self.c[1]])
+        self.assertEqual(len(self.codes(status="all")), 3)
+        self.assertEqual(self.codes(photo="yes"), [])
+        self.assertEqual(len(self.codes(photo="no")), 2)
+        self.assertEqual(self.codes(price_min=1000000), [self.b[1]])
+        self.assertEqual(self.codes(created_from="2999-01-01"), [])
+        self.assertEqual(len(self.codes(created_to="2999-01-01")), 2)
+
+    def test_sort_total_and_bad_sort_key(self):
+        self.assertEqual(self.codes(sort="retail"), [self.a[1], self.b[1]])
+        self.assertEqual(self.codes(sort="-retail"), [self.b[1], self.a[1]])
+        self.assertEqual(search.table(self.conn, sort="x; DROP TABLE product")[1:], (2, 6))         # unknown key: default order
+        rows, total, plants = search.table(self.conn, page=2, page_size=1)
+        self.assertEqual((len(rows), total, plants), (1, 2, 6))
+
+    def test_page_and_csv(self):
+        r = self.client.get("/bang", params={"maker": "KH", "sort": "-plants"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(self.a[1], r.text)
+        self.assertNotIn(self.b[1], r.text)
+        self.assertIn("Tìm thấy 1 mẫu", r.text)
+        csv = self.client.get("/xuat-csv", params={"maker": "KH"})
+        self.assertIn(self.a[1], csv.text)
+        self.assertNotIn(self.b[1], csv.text)
+        self.assertIn("Khánh", csv.text)
+
+    def test_wholesale_only_for_the_owner(self):
+        self.assertIn("700000", self.client.get("/bang").text)                                       # no password set: everyone is the owner
+        auth.set_password(self.conn, "secret1")
+        page = self.client.get("/bang").text
+        self.assertNotIn("700000", page)
+        self.assertNotIn("/xuat-csv", page)
+        self.assertEqual(self.client.get("/xuat-csv", follow_redirects=False).status_code, 303)
+
+    def edit(self, pid, field, value):
+        return self.client.post("/bang/sua", data={"pid": pid, "field": field, "value": value})
+
+    def test_inline_edit_saves_logs_and_validates(self):
+        pid = self.a[0]
+        r = self.edit(pid, "retail", "1.200.000đ")
+        self.assertEqual((r.status_code, r.json()), (200, {"value": 1200000}))
+        self.assertEqual(search.edit_view(self.conn, pid)["retail"], 1200000)
+        self.assertEqual(db.change_history(self.conn, pid)[0]["new"], "1200000")
+        self.edit(pid, "retail", "1200000")                                                         # same value: no new log line
+        self.assertEqual(len(db.change_history(self.conn, pid)), 1)
+        self.assertEqual(self.edit(pid, "retail", "abc").status_code, 422)
+        self.assertEqual(search.edit_view(self.conn, pid)["retail"], 1200000)
+        self.assertEqual(self.edit(pid, "retail", "").json(), {"value": None})                       # emptying a price is allowed
+        self.assertEqual(self.edit(pid, "note", "  chậu sóng ").json(), {"value": "chậu sóng"})
+        self.assertEqual(self.edit(pid, "pot_type", "BT").status_code, 403)                          # only price and note
+        self.assertEqual(self.edit(self.c[0], "note", "x").status_code, 404)                         # hidden product
+
+    def test_inline_wholesale_is_owner_only(self):
+        auth.set_password(self.conn, "secret1")
+        self.assertEqual(self.edit(self.a[0], "wholesale", "1").status_code, 403)

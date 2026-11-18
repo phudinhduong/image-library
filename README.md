@@ -74,9 +74,10 @@ Bấm đúp `scripts\dat_mat_khau.bat` để đặt (hoặc đổi) mật khẩu
 | Địa chỉ | Việc |
 |---|---|
 | `/` | Tra cứu: tìm, lọc, xem ảnh, chép mô tả |
-| `/them` | Thêm mẫu mới (mã sẽ cấp hiện trước khi lưu, cảnh báo ảnh trùng, chọn góc chèn mã cho từng ảnh) |
+| `/them` | Thêm mẫu mới, có ô "Điền nhanh" đọc một dòng như `242 - 4 bầu - tc - anh khanh` (mã sẽ cấp hiện trước khi lưu, cảnh báo ảnh trùng, chọn góc chèn mã cho từng ảnh) |
+| `/bang` | Bảng nội bộ: cả kho dạng bảng, tìm, lọc, sắp xếp, chọn cột; chủ xuất CSV theo bộ lọc |
 | `/p/<id>/sua` | Sửa mẫu và ảnh (đổi ảnh chính, góc chèn mã, xóa, thêm) |
-| `/danh-muc` | Thêm hoặc ẩn kiểu trồng, loại chậu (mã không đổi và không xóa được) |
+| `/danh-muc` | Thêm hoặc ẩn kiểu trồng, loại chậu, thợ làm; điền màu cho mã hoa (mã không đổi và không xóa được) |
 | `/gui-loat` | Gửi loạt: các mẫu đã tick ở trang tra cứu, chép tất cả mô tả, tải ZIP, gửi nhiều ảnh |
 | `/cau-hinh-anh` | Logo và mã trên ảnh gửi khách: tải logo, kéo thả đặt chỗ và đổi cỡ, kiểu mã, màu, vẽ lại ảnh đã có |
 | `/cau-hinh-api` | Khóa API cho chương trình ngoài (Javis), chọn quyền đọc, sửa mẫu mô tả gửi kèm ảnh |

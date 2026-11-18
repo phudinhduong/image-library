@@ -41,6 +41,30 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ 
 
 **Báo "Ảnh này có thể đã được nhập"?** Ảnh đó đã có trong kho, bấm tên mẫu trong thông báo để xem. Nếu đúng là ảnh trùng thì bấm × bỏ ảnh đó.
 
+### Nhập nhanh (một dòng)
+
+Ở đầu trang **Thêm**, gõ một dòng vào ô **Điền nhanh** rồi bấm **Điền**: form tự điền, bạn xem lại, chọn ảnh, bấm **Lưu mẫu**. Các phần cách nhau bằng dấu `-` (có dấu cách hai bên) hoặc dấu phẩy, gõ có dấu hay không dấu đều được.
+
+| Phần | Gõ | Ví dụ |
+|---|---|---|
+| Hoa + số cây | mã hoa, rồi `x4`, `4c` hoặc `4 bầu` | `242 - 4 bầu`, `242 x4` |
+| Hoa 2 vòi | thêm `2v` | `V3 2v x3` |
+| Nhiều hoa | nối bằng `+` | `V3 x5 + A33 x10` |
+| **Kiểu trồng** (bắt buộc) | mã hoặc tên | `tc`, `leo lũa` |
+| Thợ làm | tên hoặc mã thợ | `anh khanh`, `kh` |
+| Loại chậu | mã hoặc tên | `bt` |
+| Giá lẻ / sỉ | `850k`, `1.5tr`, `1tr5`; sỉ thì thêm `sỉ` | `sỉ 1.2tr` |
+| Ảnh chỉ nội bộ | `thiệp` hoặc `nội bộ` | `có thiệp` |
+| Ghi chú | phần còn lại | `khách đặt tết` |
+
+Ví dụ: `242 - 4 bầu - tc - anh khanh`. Số trơn như `500` không rõ là cây hay giá nên sẽ báo lỗi, hãy viết `500k` hoặc `5 bầu`. Chưa có kiểu trồng thì báo lỗi; chưa có thợ chỉ báo nhắc. Thợ mới thêm ở **Danh mục**.
+
+## Bảng nội bộ
+
+Bấm **Bảng** trên thanh trên cùng: toàn bộ kho dạng bảng, không ảnh. Gõ vào ô tìm (mã, hoa, màu, thợ, ghi chú), mở **Bộ lọc** để lọc nhiều điều kiện, bấm tiêu đề cột để sắp xếp (bấm lần nữa để đảo), nút **Cột** để bật tắt cột. Gửi link của trang cho người khác là họ thấy đúng bảng đó. Tick các dòng rồi bấm **Gửi loạt** ở thanh dưới. Chỉ chủ mới thấy giá sỉ và nút **Xuất CSV**.
+
+**Sửa ngay trong bảng:** bấm vào ô **giá lẻ** (chủ thì thêm giá sỉ) hoặc **ghi chú**, hoặc di chuyển bằng phím mũi tên rồi gõ luôn. **Enter** lưu và xuống dòng dưới, **Esc** hủy. Ô báo đỏ là chưa lưu, đọc dòng báo lỗi phía trên bảng.
+
 ## 4. Ảnh có thiệp, có tên khách
 
 Tick **Chỉ nội bộ** khi chọn ảnh. Ảnh đó sẽ không hiện cho khách và không đăng.

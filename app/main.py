@@ -17,9 +17,15 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import api, auth, batch, catalog, db, entry, images, layout, rerender, search, settings, system
+from app import api, auth, batch, catalog, db, entry, images, layout, quick, rerender, search, settings, system
 
 HERE = Path(__file__).parent
+# /bang columns: (key, title, sortable, shown at first)
+TABLE_COLS = [("code", "Mã", True, True), ("flower", "Hoa", True, True), ("color", "Màu", True, True), ("plants", "Số cây", True, True),
+              ("spikes", "Số vòi", True, False), ("style", "Kiểu trồng", True, True), ("pot", "Loại chậu", True, True),
+              ("maker", "Thợ làm", True, True), ("retail", "Giá lẻ", True, True), ("wholesale", "Giá sỉ", True, False),
+              ("photos", "Số ảnh", True, True), ("tags", "Thẻ", False, False), ("note", "Ghi chú", False, True),
+              ("created", "Ngày tạo", True, True), ("updated", "Ngày sửa", True, False), ("hidden", "Trạng thái", True, False)]
 
 
 def _int(s):
@@ -107,7 +113,7 @@ def create_app(db_path=None, photos_root=None):
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals["footer"] = lambda: system.footer(db_path)
     templates.env.globals["LOG_LABELS"] = {"pot_type": "Loại chậu", "retail": "Giá lẻ", "wholesale": "Giá sỉ", "note": "Ghi chú",
-                                           "hidden": "Ẩn (1 = ẩn)", "tags": "Thẻ", "delete_photo": "Xóa ảnh", "add_photo": "Thêm ảnh"}
+                                           "hidden": "Ẩn (1 = ẩn)", "maker": "Thợ làm", "tags": "Thẻ", "delete_photo": "Xóa ảnh", "add_photo": "Thêm ảnh"}
     templates.env.globals["POSITIONS"] = [("bottom_right", "Dưới phải"), ("bottom_left", "Dưới trái"),
                                           ("top_right", "Trên phải"), ("top_left", "Trên trái")]
 
@@ -167,12 +173,12 @@ def create_app(db_path=None, photos_root=None):
     @app.get("/")
     def home(request: Request, q: str = "", style: str = "", flower: str = "", pot: str = "",
              pmin: str = "", pmax: str = "", hidden: str = "", sort: str = "", tag: str = "",
-             plants: str = "", spikes: str = "", page: int = Query(1, ge=1), conn=Depends(get_conn)):
+             plants: str = "", spikes: str = "", maker: str = "", color: str = "", page: int = Query(1, ge=1), conn=Depends(get_conn)):
         items, total = search.search(conn, q=q, style=style, flower=flower, pot_type=pot, price_min=_int(pmin),
                                      price_max=_int(pmax), page=page, show_hidden=bool(hidden), sort=sort, tag=tag,
-                                     plants=_int(plants), spikes=_int(spikes))
+                                     plants=_int(plants), spikes=_int(spikes), maker=maker, color=color)
         params = {"q": q, "style": style, "flower": flower, "pot": pot, "pmin": pmin, "pmax": pmax, "hidden": hidden,
-                  "tag": tag, "plants": plants, "spikes": spikes}
+                  "tag": tag, "plants": plants, "spikes": spikes, "maker": maker, "color": color}
         return templates.TemplateResponse(request, "list.html", {
             "items": items, "total": total, "f": params, "opts": search.filter_options(conn),
             "more": page * search.PAGE_SIZE < total, "next_page": page + 1,
@@ -204,12 +210,12 @@ def create_app(db_path=None, photos_root=None):
     def add_form(request: Request, from_: int = Query(0, alias="from"), conn=Depends(get_conn)):
         """Blank form, or prefilled from an existing product ("new version": a changed flower or plant count
         needs a new code, so the old product is copied into a new one)."""
-        form = {"style": "", "pot": "", "flowers": [("", "1", "")], "retail": "", "wholesale": "", "note": "", "from_id": 0}
+        form = {"style": "", "pot": "", "maker": "", "flowers": [("", "1", "")], "retail": "", "wholesale": "", "note": "", "from_id": 0}
         if from_:
             v = search.edit_view(conn, from_)
             if v is None:
                 raise HTTPException(404, "Không tìm thấy sản phẩm")
-            form.update(style=v["style"] or "", pot=v["pot_type"], retail=_money(v["retail"]),
+            form.update(style=v["style"] or "", pot=v["pot_type"], maker=v["maker"], retail=_money(v["retail"]),
                         wholesale=_money(v["wholesale"]), note=v["note"],
                         flowers=[(f["code"], str(f["spikes"]), str(f["plants"])) for f in v["flowers"]],
                         from_id=from_, from_code=v["code"], from_photos=len(v["photos"]),
@@ -230,8 +236,13 @@ def create_app(db_path=None, photos_root=None):
         except ValueError as e:
             return {"error": str(e)}
 
+    @app.post("/them/doc-nhanh")
+    def quick_read(text: str = Form(""), conn=Depends(get_conn)):
+        """The quick-entry line read into form values (nothing is saved)."""
+        return quick.parse(conn, text)
+
     @app.post("/them")
-    def add_submit(request: Request, style: str = Form(""), pot_type: str = Form(""),
+    def add_submit(request: Request, style: str = Form(""), pot_type: str = Form(""), maker: str = Form(""),
                    flower_code: list[str] = Form([]), flower_spikes: list[str] = Form([]),
                    flower_plants: list[str] = Form([]), retail_price: str = Form(""),
                    wholesale_price: str = Form(""), note: str = Form(""),
@@ -245,7 +256,7 @@ def create_app(db_path=None, photos_root=None):
         errors += [e for e in (e1, e2) if e]
         if not style:
             errors.append("Chọn kiểu trồng")
-        form = {"style": style, "pot": pot_type, "retail": retail_price, "wholesale": wholesale_price, "note": note,
+        form = {"style": style, "pot": pot_type, "maker": maker, "retail": retail_price, "wholesale": wholesale_price, "note": note,
                 "flowers": list(zip(flower_code, flower_spikes, flower_plants)) or [("", "1", "")],
                 "from_id": from_id, "hide_old": bool(hide_old), "copy_photos": bool(copy_photos)}
         old = search.edit_view(conn, from_id) if from_id else None
@@ -258,7 +269,7 @@ def create_app(db_path=None, photos_root=None):
                 return render_add(request, conn, form, errors, 422)
             try:
                 pid, _ = db.create_arrangement(conn, flowers, style, pot_type=pot_type or None, retail_price=retail,
-                                               wholesale_price=wholesale, note=note.strip() or None)
+                                               wholesale_price=wholesale, note=note.strip() or None, maker=maker or None)
             except ValueError as e:                          # tampered values: unknown style or pot type
                 return render_add(request, conn, form, [str(e)], 422)
             if old and copy_photos:                          # reuse the old photos: re-stamped with the new code
@@ -290,7 +301,7 @@ def create_app(db_path=None, photos_root=None):
             "v": v, "opts": search.filter_options(conn), "errors": errors or [], "saved": saved,
             "default_position": default_position(conn), "logo": logo_context(conn),
             "admin": auth.is_admin(conn, request), "history": db.change_history(conn, pid),
-            "f": form or {"pot": v["pot_type"], "retail": _money(v["retail"]), "wholesale": _money(v["wholesale"]),
+            "f": form or {"pot": v["pot_type"], "maker": v["maker"], "retail": _money(v["retail"]), "wholesale": _money(v["wholesale"]),
                           "note": v["note"], "hide": v["hidden"]}}, status_code=status)
 
     @app.get("/p/{pid}/sua")
@@ -306,7 +317,7 @@ def create_app(db_path=None, photos_root=None):
         return FileResponse(photos_root / rel, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
     @app.post("/p/{pid}/sua")
-    def edit_submit(request: Request, pid: int, pot_type: str = Form(""), retail_price: str = Form(""),
+    def edit_submit(request: Request, pid: int, pot_type: str = Form(""), maker: str = Form(""), retail_price: str = Form(""),
                     wholesale_price: str = Form(""), note: str = Form(""), hide: str = Form(""), version: str = Form(""),
                     tag: list[str] = Form([]), new_tag: str = Form(""), photo_id: list[int] = Form([]), internal: list[int] = Form([]), delete: list[int] = Form([]),
                     main: int = Form(0), photos: list[UploadFile] = File([]), new_internal: list[int] = Form([]),
@@ -326,7 +337,7 @@ def create_app(db_path=None, photos_root=None):
         retail, e1 = entry.parse_int(retail_price, "Giá lẻ")
         wholesale, e2 = entry.parse_int(wholesale_price, "Giá sỉ")
         errors = [e for e in (e1, e2) if e]
-        form = {"pot": pot_type, "retail": retail_price, "wholesale": wholesale_price, "note": note, "hide": hidden}
+        form = {"pot": pot_type, "maker": maker, "retail": retail_price, "wholesale": wholesale_price, "note": note, "hide": hidden}
         with tempfile.TemporaryDirectory() as tmp:
             saved, upload_errors = entry.save_uploads([f for f in photos if f.filename], tmp)
             errors += upload_errors
@@ -334,12 +345,12 @@ def create_app(db_path=None, photos_root=None):
                 return render_edit(request, conn, pid, errors, form, status=422)
             try:
                 db.update_product(conn, pid, pot_type=pot_type or None, retail_price=retail, wholesale_price=wholesale,
-                                  note=note.strip() or None, hidden=hidden)
+                                  note=note.strip() or None, hidden=hidden, maker=maker or None)
             except ValueError as e:
                 return render_edit(request, conn, pid, [str(e)], form, status=422)
-            old = {"pot_type": v["pot_type"], "retail": v["retail"], "wholesale": v["wholesale"], "note": v["note"],
+            old = {"pot_type": v["pot_type"], "maker": v["maker"], "retail": v["retail"], "wholesale": v["wholesale"], "note": v["note"],
                    "hidden": int(v["hidden"])}
-            new = {"pot_type": pot_type, "retail": retail, "wholesale": wholesale, "note": note.strip(), "hidden": int(hidden)}
+            new = {"pot_type": pot_type, "maker": maker, "retail": retail, "wholesale": wholesale, "note": note.strip(), "hidden": int(hidden)}
             for k in new:
                 if new[k] != old[k]:
                     db.log_change(conn, pid, k, old[k], new[k], ip)
@@ -394,7 +405,8 @@ def create_app(db_path=None, photos_root=None):
     # --- lookup lists (kiểu trồng, loại chậu) -------------------------------------
 
     def render_catalog(request, conn, errors=None, saved=False, typed=None, status=200):
-        sections = [{"kind": k, "title": v[0], "hint": v[2], "rows": catalog.listing(conn, k)} for k, v in catalog.KINDS.items()]
+        sections = [{"kind": k, "title": v[0], "hint": v[2], "rows": catalog.listing(conn, k),
+                     "name_label": catalog.name_label(k), "max_code": catalog.max_code(k)} for k, v in catalog.KINDS.items()]
         return templates.TemplateResponse(request, "catalog.html", {
             "sections": sections, "errors": errors or {}, "saved": saved, "typed": typed or {}}, status_code=status)
 
@@ -504,24 +516,83 @@ def create_app(db_path=None, photos_root=None):
                     done += 1
         return RedirectResponse(f"/gia-hang-loat?ids={ids}&done={done}", status_code=303)
 
+    def table_query(params):
+        """The /bang filters from a query string: (filters for search.table, sort, echo of the raw values for the form)."""
+        g = lambda k: params.get(k, "").strip()
+        sort = g("sort") if g("sort").lstrip("-") in search.TABLE_SORTS else "-created"
+        raw = {k: g(k) for k in ("q", "style", "flower", "pot", "maker", "color", "tag", "pmin", "pmax", "plants", "spikes",
+                                 "dfrom", "dto", "photo", "status")}
+        filters = dict(q=raw["q"], style=raw["style"], flower=raw["flower"], pot_type=raw["pot"], maker=raw["maker"],
+                       color=raw["color"], tag=raw["tag"], price_min=_int(raw["pmin"]), price_max=_int(raw["pmax"]),
+                       plants=_int(raw["plants"]), spikes=_int(raw["spikes"]), created_from=raw["dfrom"], created_to=raw["dto"],
+                       photo=raw["photo"], status=raw["status"] if raw["status"] in ("hidden", "all") else "")
+        return filters, sort, raw
+
+    def local_date(utc_text):
+        """'2026-11-18 03:20:00' (UTC) -> '18/11/2026' on this PC's clock."""
+        from datetime import datetime, timezone
+        if not utc_text:
+            return ""
+        return datetime.fromisoformat(utc_text).replace(tzinfo=timezone.utc).astimezone().strftime("%d/%m/%Y")
+
+    @app.get("/bang")
+    def table_page(request: Request, conn=Depends(get_conn)):
+        filters, sort, raw = table_query(request.query_params)
+        try:
+            page = max(int(request.query_params.get("page", "1")), 1)
+        except ValueError:
+            page = 1
+        rows, total, plants = search.table(conn, sort=sort, page=page, **filters)
+        admin = auth.is_admin(conn, request)
+        keep = {k: v for k, v in raw.items() if v}                         # the filters, for the sort links and paging
+        link = lambda **kw: "/bang?" + urlencode({**keep, "sort": sort, **kw})
+        return templates.TemplateResponse(request, "table.html", {
+            "rows": rows, "total": total, "plants": plants, "f": raw, "sort": sort, "page": page, "admin": admin,
+            "opts": search.filter_options(conn), "pages": max(1, -(-total // search.TABLE_PAGE)),
+            "sort_link": lambda col: link(sort=("-" + col) if sort == col else col, page=1),
+            "page_link": lambda n: link(page=n), "csv_link": "/xuat-csv?" + urlencode({**keep, "sort": sort}),
+            "active_filters": sum(1 for k, v in raw.items() if v and k != "q"), "local_date": local_date, "vnd": search.vnd,
+            "cols": TABLE_COLS})
+
+    @app.post("/bang/sua")
+    def table_edit(request: Request, pid: int = Form(...), field: str = Form(...), value: str = Form(""), conn=Depends(get_conn)):
+        """One cell of /bang saved on the spot: retail, wholesale (owner only) or note. Logged like the edit page."""
+        if field not in ("retail", "wholesale", "note") or (field == "wholesale" and not auth.is_admin(conn, request)):
+            return JSONResponse({"error": "Không sửa được cột này"}, status_code=403)
+        v = search.edit_view(conn, pid)
+        if v is None or v["hidden"]:
+            return JSONResponse({"error": "Không tìm thấy mẫu đang bán"}, status_code=404)
+        if field == "note":
+            new, err = (value.strip() or None), None
+            if new and len(new) > 2000:
+                new, err = None, "Ghi chú quá dài"
+        else:
+            new, err = entry.parse_int(value, "Giá lẻ" if field == "retail" else "Giá sỉ")
+        if err:
+            return JSONResponse({"error": err}, status_code=422)
+        col = "note" if field == "note" else field + "_price"
+        if (new or "") != (v[field] or ""):                  # edit_view gives "" for an empty note
+            conn.execute(f"UPDATE product SET {col} = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (new, pid))
+            db.log_change(conn, pid, field, v[field], new, request.client.host if request.client else None)
+        return {"value": new}
+
     @app.get("/xuat-csv")
-    def export_csv(conn=Depends(get_conn)):
+    def export_csv(request: Request, conn=Depends(get_conn)):
+        """Every row matching the same filters as /bang (no filter = every product on sale)."""
         import csv
         import io
         from datetime import date
-        ids = [r[0] for r in conn.execute("SELECT id FROM product WHERE hidden = 0 ORDER BY id")]
-        tags = {}
-        for pid, name in conn.execute("SELECT pt.product_id, t.name FROM product_tag pt JOIN tag t ON t.id = pt.tag_id ORDER BY t.name"):
-            tags.setdefault(pid, []).append(name)
+        filters, sort, _ = table_query(request.query_params)
+        rows, _, _ = search.table(conn, sort=sort, page_size=None, **filters)
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["Mã", "Tên", "Hoa", "Số cây", "Số vòi", "Giá lẻ", "Giá sỉ", "Số ảnh", "Thẻ", "Ghi chú"])
-        for k in range(0, len(ids), 500):
-            for i, f in search.facts(conn, ids[k:k + 500]).items():
-                r = f["row"]
-                w.writerow([r["code"], f["name"], ", ".join(f"{search.flower_token(c, s)} x{p}" for c, s, p in f["flowers"]),
-                            f["plants"], f["spikes"], r["retail_price"] or "", r["wholesale_price"] or "", len(f["photos"]),
-                            ", ".join(tags.get(i, [])), r["note"] or ""])
+        w.writerow(["Mã", "Tên", "Hoa", "Màu", "Số cây", "Số vòi", "Kiểu trồng", "Loại chậu", "Thợ làm", "Giá lẻ", "Giá sỉ",
+                    "Số ảnh", "Thẻ", "Ghi chú", "Ngày tạo", "Trạng thái"])
+        for r in rows:
+            w.writerow([r["code"], r["name"], ", ".join(f"{t} x{p}" for t, p, _ in r["flowers"]),
+                        ", ".join(dict.fromkeys(c for _, _, c in r["flowers"] if c)), r["plants"], r["spikes"], r["style"],
+                        r["pot"], r["maker"], r["retail"] or "", r["wholesale"] or "", r["photos"], ", ".join(r["tags"]), r["note"],
+                        local_date(r["created"]), "Đã ẩn" if r["hidden"] else "Đang bán"])
         return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="kho-anh-{date.today():%Y-%m-%d}.csv"'})
 

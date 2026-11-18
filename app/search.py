@@ -5,6 +5,7 @@ Rules enforced here (not in the templates):
 - only photos that may be sent to customers are returned (photo.shareable, else the collection default)
 - wholesale price only when the collection says price_visibility = 'all'
 """
+import re
 from collections import defaultdict
 
 from app import db, layout, settings
@@ -49,40 +50,63 @@ def _flowers_by_product(conn, ids):
     return out
 
 
-def search(conn, *, q="", style="", flower="", pot_type="", price_min=None, price_max=None,
-           page=1, collection="lan", show_hidden=False, sort="", tag="", plants=None, spikes=None):
-    """Returns (items, total). Each item: id, code, name, price, photo (main photo_code or None), hidden.
-    Hidden products are listed only with show_hidden (they never show a photo)."""
+FROM_JOINS = (" FROM product p JOIN collection c ON c.id = p.collection_id"
+              " LEFT JOIN category s  ON s.kind = 'style'    AND s.code  = p.style"
+              " LEFT JOIN category pt ON pt.kind = 'pot_type' AND pt.code = p.pot_type"
+              " LEFT JOIN category mk ON mk.kind = 'maker'   AND mk.code = p.maker"
+              " LEFT JOIN product_totals tot ON tot.product_id = p.id")
+
+
+def _filtered(*, q="", style="", flower="", pot_type="", price_min=None, price_max=None, collection="lan",
+              status="", tag="", plants=None, spikes=None, maker="", color="", created_from="", created_to="", photo=""):
+    """(FROM ... WHERE ..., args). status: '' = on sale only, 'hidden' = hidden only, 'all' = both.
+    photo: 'yes' / 'no' = has / has no photo at all."""
     where, args = ["c.code = ?"], [collection]
-    if not show_hidden:
-        where.append("p.hidden = 0")
+    if status != "all":
+        where.append("p.hidden = ?"); args.append(1 if status == "hidden" else 0)
     if q:
         where.append("(fold(p.code) LIKE ? ESCAPE '\\' OR fold(s.name) LIKE ? ESCAPE '\\' OR EXISTS ("
                      "SELECT 1 FROM product_flower f WHERE f.product_id = p.id AND fold(f.flower_code) LIKE ? ESCAPE '\\')"
-                     " OR fold(pt.name) LIKE ? ESCAPE '\\' OR fold(p.note) LIKE ? ESCAPE '\\')")   # also pot type and note
-        args += [_like(fold(q.strip()))] * 5                 # "leo lua" finds "Leo lũa"
+                     " OR fold(pt.name) LIKE ? ESCAPE '\\' OR fold(p.note) LIKE ? ESCAPE '\\'"        # also pot type and note
+                     " OR fold(mk.name) LIKE ? ESCAPE '\\' OR fold(mk.code) LIKE ? ESCAPE '\\' OR EXISTS ("
+                     "SELECT 1 FROM product_flower f JOIN category fc ON fc.kind = 'flower' AND fc.code = f.flower_code"
+                     " WHERE f.product_id = p.id AND fold(fc.name) LIKE ? ESCAPE '\\'))")                # maker and flower colour
+        args += [_like(fold(q.strip()))] * 8                 # "leo lua" finds "Leo lũa"
     if style:
         where.append("p.style = ?"); args.append(style)
     if pot_type:
         where.append("p.pot_type = ?"); args.append(pot_type)
+    if maker:
+        where.append("p.maker = ?"); args.append(maker)
     if flower:
         where.append("EXISTS (SELECT 1 FROM product_flower f WHERE f.product_id = p.id AND f.flower_code = ?)")
         args.append(flower.upper())
+    if color:
+        where.append("EXISTS (SELECT 1 FROM product_flower f JOIN category fc ON fc.kind = 'flower' AND fc.code = f.flower_code"
+                     " WHERE f.product_id = p.id AND fold(fc.name) = ?)")
+        args.append(fold(color.strip()))
     if tag:
         where.append("EXISTS (SELECT 1 FROM product_tag pg JOIN tag t ON t.id = pg.tag_id WHERE pg.product_id = p.id AND t.code = ?)")
         args.append(tag)
     for col, n in (("plants", plants), ("spikes", spikes)):
         if n is not None:
-            where.append(f"EXISTS (SELECT 1 FROM product_totals t WHERE t.product_id = p.id AND t.{col} = ?)")
-            args.append(n)
+            where.append(f"tot.{col} = ?"); args.append(n)
     if price_min is not None:
         where.append("p.retail_price >= ?"); args.append(price_min)
     if price_max is not None:
         where.append("p.retail_price <= ?"); args.append(price_max)
-    frm = ("FROM product p JOIN collection c ON c.id = p.collection_id"
-           " LEFT JOIN category s  ON s.kind = 'style'    AND s.code  = p.style"
-           " LEFT JOIN category pt ON pt.kind = 'pot_type' AND pt.code = p.pot_type"
-           " WHERE " + " AND ".join(where))
+    for op, d in (">=", created_from), ("<=", created_to):         # dates are YYYY-MM-DD in local time (the DB stores UTC)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d or ""):
+            where.append(f"date(p.created_at, 'localtime') {op} ?"); args.append(d)
+    if photo in ("yes", "no"):
+        where.append(("" if photo == "yes" else "NOT ") + "EXISTS (SELECT 1 FROM photo ph WHERE ph.product_id = p.id)")
+    return FROM_JOINS + " WHERE " + " AND ".join(where), args
+
+
+def search(conn, *, page=1, show_hidden=False, sort="", **filters):
+    """Returns (items, total). Each item: id, code, name, price, photo (main photo_code or None), hidden.
+    Hidden products are listed only with show_hidden (they never show a photo). Filters: see _filtered."""
+    frm, args = _filtered(status="all" if show_hidden else "", **filters)
     total = conn.execute("SELECT COUNT(*) " + frm, args).fetchone()[0]
     rows = conn.execute(
         "SELECT p.id, p.code, p.retail_price, p.hidden, s.name AS style_name, pt.name AS pot_name,"
@@ -96,12 +120,60 @@ def search(conn, *, q="", style="", flower="", pot_type="", price_min=None, pric
     return items, total
 
 
+# Sort keys of the internal table: key -> SQL (never built from request text). A leading '-' reverses the order.
+TABLE_SORTS = {
+    "code": "p.code", "flower": "(SELECT f.flower_code FROM product_flower f WHERE f.product_id = p.id ORDER BY f.position LIMIT 1)",
+    "color": "(SELECT fc.name FROM product_flower f JOIN category fc ON fc.kind = 'flower' AND fc.code = f.flower_code"
+             " WHERE f.product_id = p.id ORDER BY f.position LIMIT 1)",
+    "plants": "tot.plants", "spikes": "tot.spikes", "style": "s.name", "pot": "pt.name", "maker": "mk.name",
+    "retail": "p.retail_price", "wholesale": "p.wholesale_price",
+    "photos": "(SELECT COUNT(*) FROM photo ph WHERE ph.product_id = p.id)",
+    "created": "p.created_at", "updated": "COALESCE(p.updated_at, p.created_at)", "hidden": "p.hidden",
+}
+TABLE_PAGE = 200
+
+
+def table(conn, *, sort="-created", page=1, page_size=TABLE_PAGE, **filters):
+    """Rows for the internal table /bang: (rows, total products, total plants). page_size=None = every row (CSV).
+    Each row: id, code, flowers [(token, plants, colour)], plants, spikes, style, pot, maker, retail, wholesale,
+    photos, tags, note, created, updated (UTC text), hidden."""
+    frm, args = _filtered(**filters)
+    total, plants = conn.execute("SELECT COUNT(*), COALESCE(SUM(tot.plants), 0) " + frm, args).fetchone()
+    desc = sort.startswith("-")
+    expr = TABLE_SORTS.get(sort.lstrip("-"))
+    order = f"{expr} IS NULL, {expr} {'DESC' if desc else 'ASC'}, p.id DESC" if expr else "p.id DESC"
+    sql = "SELECT p.id " + frm + f" ORDER BY {order}"
+    if page_size:
+        sql += " LIMIT ? OFFSET ?"
+        args = args + [page_size, (max(page, 1) - 1) * page_size]
+    ids = [r[0] for r in conn.execute(sql, args)]
+    f = facts(conn, ids)
+    tags = defaultdict(list)
+    for k in range(0, len(ids), 500):                        # stay below SQLite's variable limit
+        chunk = ids[k:k + 500]
+        for pid, name in conn.execute(
+                "SELECT pt.product_id, t.name FROM product_tag pt JOIN tag t ON t.id = pt.tag_id"
+                f" WHERE pt.product_id IN ({','.join('?' * len(chunk))}) ORDER BY t.name", chunk):
+            tags[pid].append(name)
+    rows = []
+    for i in ids:                                            # in the order of the query
+        x, r = f[i], f[i]["row"]
+        rows.append({"id": i, "code": r["code"], "name": x["name"], "plants": x["plants"], "spikes": x["spikes"],
+                     "flowers": [(flower_token(c, s), p, x["colors"].get(c, "")) for c, s, p in x["flowers"]],
+                     "style": r["style_name"] or "", "pot": r["pot_name"] or "", "maker": r["maker_name"] or "",
+                     "retail": r["retail_price"], "wholesale": r["wholesale_price"], "photos": len(x["photos"]),
+                     "tags": tags[i], "note": r["note"] or "", "created": r["created_at"],
+                     "updated": r["updated_at"] or r["created_at"], "hidden": bool(r["hidden"])})
+    return rows, total, plants
+
+
 def detail(conn, product_id):
     """One product for the detail page, or None if unknown or hidden."""
     r = conn.execute(
         "SELECT p.id, p.code, p.retail_price, p.wholesale_price, p.note, c.price_visibility,"
-        " s.name AS style_name, pt.name AS pot_name"
+        " s.name AS style_name, pt.name AS pot_name, mk.name AS maker_name"
         " FROM product p JOIN collection c ON c.id = p.collection_id"
+        " LEFT JOIN category mk ON mk.kind = 'maker' AND mk.code = p.maker"
         " LEFT JOIN category s  ON s.kind = 'style'    AND s.code  = p.style"
         " LEFT JOIN category pt ON pt.kind = 'pot_type' AND pt.code = p.pot_type"
         " WHERE p.id = ? AND p.hidden = 0", (product_id,)).fetchone()
@@ -120,7 +192,8 @@ def detail(conn, product_id):
                             caption_values(f, show_wholesale=r["price_visibility"] == "all"))
     return {"id": r["id"], "code": r["code"], "name": name, "price": price, "note": r["note"],
             "wholesale": vnd(r["wholesale_price"]) if r["price_visibility"] == "all" else None,
-            "flowers": [{"token": flower_token(c, s), "spikes": s, "plants": p} for c, s, p in flowers],
+            "maker": r["maker_name"] or "",
+            "flowers": [{"token": flower_token(c, s), "spikes": s, "plants": p, "color": f["colors"].get(c, "")} for c, s, p in flowers],
             "plants": sum(p for _, _, p in flowers), "spikes": sum(s * p for _, s, p in flowers),
             "tags": [n for _, n in db.product_tags(conn, product_id)],
             "photos": photos, "dims": {x["photo_code"]: (x["width_px"], x["height_px"]) for x in rows},
@@ -135,7 +208,11 @@ def filter_options(conn, collection="lan"):
         "SELECT DISTINCT f.flower_code FROM product_flower f JOIN product p ON p.id = f.product_id"
         " JOIN collection c ON c.id = p.collection_id WHERE c.code = ? AND p.hidden = 0 ORDER BY 1", (collection,))]
     tags = [tuple(x) for x in conn.execute("SELECT code, name FROM tag ORDER BY name")]
-    return {"styles": cat("style"), "pot_types": cat("pot_type"), "flowers": flowers, "tags": tags}
+    colors = [x[0] for x in conn.execute(
+        "SELECT DISTINCT fc.name FROM category fc JOIN product_flower f ON f.flower_code = fc.code"
+        " WHERE fc.kind = 'flower' AND fc.name <> '' ORDER BY 1")]
+    return {"styles": cat("style"), "pot_types": cat("pot_type"), "makers": cat("maker"), "flowers": flowers, "tags": tags,
+            "colors": colors}
 
 
 def photo_file(conn, photo_code, size, *, product_id=None):
@@ -151,9 +228,9 @@ def photo_file(conn, photo_code, size, *, product_id=None):
 def edit_view(conn, product_id):
     """Everything the edit page shows, hidden products and internal photos included. None if unknown."""
     r = conn.execute(
-        "SELECT p.id, p.code, p.style, p.pot_type, p.retail_price, p.wholesale_price, p.note, p.hidden, p.updated_at,"
-        " s.name AS style_name, pt.name AS pot_name"
-        " FROM product p LEFT JOIN category s  ON s.kind = 'style'    AND s.code  = p.style"
+        "SELECT p.id, p.code, p.style, p.pot_type, p.maker, p.retail_price, p.wholesale_price, p.note, p.hidden, p.updated_at,"
+        " s.name AS style_name, pt.name AS pot_name, mk.name AS maker_name"
+        " FROM product p LEFT JOIN category mk ON mk.kind = 'maker' AND mk.code = p.maker LEFT JOIN category s  ON s.kind = 'style'    AND s.code  = p.style"
         " LEFT JOIN category pt ON pt.kind = 'pot_type' AND pt.code = p.pot_type WHERE p.id = ?",
         (product_id,)).fetchone()
     if r is None:
@@ -169,7 +246,7 @@ def edit_view(conn, product_id):
         " JOIN product p ON p.id = ph.product_id JOIN collection c ON c.id = p.collection_id"
         " WHERE ph.product_id = ? ORDER BY ph.photo_no", (product_id,))]
     return {"id": r["id"], "code": r["code"], "style": r["style"], "style_name": r["style_name"],
-            "pot_type": r["pot_type"] or "", "pot_name": r["pot_name"], "retail": r["retail_price"], "wholesale": r["wholesale_price"],
+            "pot_type": r["pot_type"] or "", "pot_name": r["pot_name"], "maker": r["maker"] or "", "maker_name": r["maker_name"], "retail": r["retail_price"], "wholesale": r["wholesale_price"],
             "note": r["note"] or "", "hidden": bool(r["hidden"]), "version": r["updated_at"] or "", "tags": [c for c, _ in db.product_tags(conn, product_id)],
             "name": display_name(r["style_name"], flowers, r["pot_name"]),
             "flowers": [{"token": flower_token(c, sp), "code": c, "spikes": sp, "plants": p} for c, sp, p in flowers],
@@ -184,12 +261,14 @@ def facts(conn, ids):
         return {}
     q = ",".join("?" * len(ids))
     rows = {r["id"]: r for r in conn.execute(
-        "SELECT p.*, s.name AS style_name, pt.name AS pot_name, c.price_visibility"
+        "SELECT p.*, s.name AS style_name, pt.name AS pot_name, mk.name AS maker_name, c.price_visibility"
         " FROM product p JOIN collection c ON c.id = p.collection_id"
+        " LEFT JOIN category mk ON mk.kind = 'maker' AND mk.code = p.maker"
         " LEFT JOIN category s  ON s.kind = 'style'    AND s.code  = p.style"
         " LEFT JOIN category pt ON pt.kind = 'pot_type' AND pt.code = p.pot_type"
         f" WHERE p.id IN ({q})", ids)}
     flowers = _flowers_by_product(conn, ids)
+    colors = {r[0]: r[1] for r in conn.execute("SELECT code, name FROM category WHERE kind = 'flower' AND name <> ''")}
     photos = defaultdict(list)
     for ph in conn.execute(
             "SELECT ph.*, (COALESCE(ph.shareable, c.default_shareable) = 0) AS internal FROM photo ph"
@@ -204,7 +283,7 @@ def facts(conn, ids):
         if r is None:
             continue
         fl = flowers[i]
-        out[i] = {"row": r, "flowers": fl, "photos": photos[i],
+        out[i] = {"row": r, "flowers": fl, "photos": photos[i], "colors": colors,
                   "name": display_name(r["style_name"], fl, r["pot_name"]),
                   "plants": sum(p for _, _, p in fl), "spikes": sum(s * p for _, s, p in fl)}
     return out

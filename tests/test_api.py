@@ -89,7 +89,7 @@ class Endpoints(Base):
         a = next(p for p in data["items"] if p["code"] == self.code_a)
         self.assertEqual((a["retail_price"], a["wholesale_price"], a["hidden"]), (1500000, 1100000, False))
         self.assertEqual(a["style"], {"code": "LL", "name": "Leo lũa"})
-        self.assertEqual(a["flowers"], [{"code": "V3", "spikes": 1, "plants": 3, "label": "V3"}])
+        self.assertEqual(a["flowers"], [{"code": "V3", "spikes": 1, "plants": 3, "label": "V3", "color": ""}])
         self.assertEqual([(p["code"], p["main"], p["internal"]) for p in a["photos"]],
                          [(f"{self.code_a}_1", True, False), (f"{self.code_a}_2", False, True)])
         self.assertTrue(a["photos"][0]["url"].endswith(f"/api/v1/photos/{self.code_a}_1"))

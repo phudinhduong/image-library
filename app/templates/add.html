@@ -3,12 +3,15 @@
 
 {% macro flower_row(code, spikes, plants) %}
 <div class="fl">
-  <input name="flower_code" list="flowerlist" value="{{ code }}" placeholder="Mã hoa (V3)" autocapitalize="characters" autocomplete="off" aria-label="Mã hoa">
-  <select name="flower_spikes" aria-label="Số vòi mỗi cây">
-    <option value="1" {% if spikes != '2' %}selected{% endif %}>1 vòi</option>
-    <option value="2" {% if spikes == '2' %}selected{% endif %}>2 vòi</option>
-  </select>
-  <input name="flower_plants" value="{{ plants }}" placeholder="Số cây" inputmode="numeric" aria-label="Số cây">
+  <label class="f"><span>Mã hoa</span>
+    <input name="flower_code" list="flowerlist" value="{{ code }}" autocapitalize="characters" autocomplete="off"></label>
+  <div class="f"><span>Vòi mỗi cây</span>
+    <input type="hidden" name="flower_spikes" value="{{ '2' if spikes == '2' else '1' }}">
+    <span class="seg" role="group" aria-label="Số vòi mỗi cây">
+      <button type="button" data-v="1">1 vòi</button><button type="button" data-v="2">2 vòi</button>
+    </span></div>
+  <label class="f"><span>Số cây</span>
+    <input name="flower_plants" value="{{ plants }}" inputmode="numeric" autocomplete="off"></label>
   <button type="button" class="rm" aria-label="Xóa dòng hoa">×</button>
 </div>
 {% endmacro %}
@@ -21,7 +24,16 @@
   <ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
   {% endif %}
 
-  <form id="addform" method="post" action="/them" enctype="multipart/form-data">
+  <section class="quick">
+    <label>Điền nhanh <span class="opt">gõ một dòng, ví dụ <code>242 - 4 bầu - tc - anh khanh</code></span>
+      <textarea id="quicktext" rows="2" aria-describedby="quickhint"></textarea></label>
+    <p class="hint" id="quickhint">Thứ tự: hoa - kiểu trồng - thợ - chậu - giá - ghi chú</p>
+    <button type="button" id="quickgo" class="secondary">Xem trước</button>
+    <ul id="quickmsg" class="errors" hidden></ul>
+    <div id="quickchips" class="chips" hidden></div>
+  </section>
+
+  <form id="addform" novalidate method="post" action="/them" enctype="multipart/form-data">
     {% if form.from_id %}
     <div class="banner">
       <strong>Tạo bản mới từ {{ form.from_code }}</strong>
@@ -32,7 +44,7 @@
     </div>
     {% endif %}
     <label>Kiểu trồng
-      <select name="style" required>
+      <select name="style">
         <option value="">— Chọn —</option>
         {% for code, name in opts.styles %}<option value="{{ code }}" {% if form.style == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
       </select>
@@ -40,7 +52,7 @@
 
     <fieldset>
       <legend>Hoa</legend>
-      <p class="hint">Loại hoa đầu tiên là hoa chính. Chậu có từ 2 mã hoa khác nhau sẽ có mã <strong>MIX</strong>.</p>
+      <p class="hint">Mã hoa ví dụ V3. Loại đầu tiên là hoa chính. Từ 2 mã hoa khác nhau thì mã chậu là <strong>MIX</strong>. Gõ số cây rồi Enter để thêm dòng.</p>
       <div id="flowers">
         {% for code, spikes, plants in form.flowers %}{{ flower_row(code, spikes, plants) }}{% endfor %}
       </div>
@@ -48,6 +60,13 @@
       <datalist id="flowerlist">{% for c in opts.flowers %}<option value="{{ c }}">{% endfor %}</datalist>
       <template id="flowerrow">{{ flower_row('', '1', '') }}</template>
     </fieldset>
+
+    <label>Thợ làm <span class="opt">tùy chọn</span>
+      <select name="maker">
+        <option value="">Chưa ghi</option>
+        {% for code, name in opts.makers %}<option value="{{ code }}" {% if form.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </label>
 
     <label>Loại chậu
       <select name="pot_type">
@@ -58,13 +77,15 @@
 
     <div class="two">
       <label><span>Giá lẻ (đ) <span class="opt">tùy chọn</span></span>
-        <input name="retail_price" value="{{ form.retail }}" inputmode="numeric" placeholder="1.500.000"></label>
+        <input name="retail_price" value="{{ form.retail }}" inputmode="numeric" data-money aria-describedby="retailhint"></label>
       <label><span>Giá sỉ (đ) <span class="opt">tùy chọn</span></span>
-        <input name="wholesale_price" value="{{ form.wholesale }}" inputmode="numeric"></label>
+        <input name="wholesale_price" value="{{ form.wholesale }}" inputmode="numeric" data-money></label>
     </div>
+    <p class="hint" id="retailhint">Gõ số thôi, ví dụ 1500000. Dấu chấm tự thêm.</p>
 
     <label><span>Ghi chú <span class="opt">tùy chọn</span></span>
-      <textarea name="note" rows="2" placeholder="Ví dụ: chậu sóng 28x28">{{ form.note }}</textarea></label>
+      <textarea name="note" rows="2" aria-describedby="notehint">{{ form.note }}</textarea></label>
+    <p class="hint" id="notehint">Ví dụ: chậu sóng 28x28</p>
 
     <fieldset>
       <legend>Ảnh</legend>

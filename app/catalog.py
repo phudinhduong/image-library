@@ -12,15 +12,28 @@ from app.db import transaction
 KINDS = {
     "style": ("Kiểu trồng", "style", "Mã nằm trong mã sản phẩm (V3-45-LL-01), 1 đến 4 chữ hoặc số."),
     "pot_type": ("Loại chậu", "pot_type", "Mã ngắn để nhận biết, 1 đến 4 chữ hoặc số."),
+    "maker": ("Thợ làm", "maker", "Mã ngắn (ví dụ KH) và tên thợ. Dòng nhập nhanh nhận cả tên lẫn mã."),
+    "flower": ("Mã hoa", None, "Mã hoa và màu của nó (ví dụ V3 = Trắng). Mã hoa mới tự vào đây khi có mẫu đầu tiên, màu để trống cho chủ điền."),
 }
 CODE = re.compile(r"[A-Z0-9]{1,4}")
+FLOWER_CODE = re.compile(r"[A-Z0-9]{1,12}")
+
+
+def name_label(kind):
+    return "Màu" if kind == "flower" else "Tên"
+
+
+def max_code(kind):
+    return 12 if kind == "flower" else 4
 
 
 def listing(conn, kind):
     """Rows of one list: code, name, active, used (number of products that use it)."""
-    col = KINDS[kind][1]                                    # whitelisted column name
+    col = KINDS[kind][1]                                    # whitelisted column name (None: flower codes live in product_flower)
+    used = ("(SELECT COUNT(DISTINCT f.product_id) FROM product_flower f WHERE f.flower_code = c.code)" if col is None
+            else f"(SELECT COUNT(*) FROM product p WHERE p.{col} = c.code)")
     return [dict(r) for r in conn.execute(
-        f"SELECT c.code, c.name, c.active, (SELECT COUNT(*) FROM product p WHERE p.{col} = c.code) AS used"
+        f"SELECT c.code, c.name, c.active, {used} AS used"
         " FROM category c WHERE c.kind = ? ORDER BY c.sort_order, c.code", (kind,))]
 
 
@@ -34,17 +47,17 @@ def save(conn, kind, rows, new_code="", new_name=""):
         if code not in known:
             continue
         name = name.strip()
-        if not name:
+        if not name and kind != "flower":                   # a flower may have no colour yet
             errors.append(f"{title} {code}: tên không được để trống")
-        updates.append((code, name, bool(active)))
+        updates.append((code, name, bool(active) or kind == "flower"))
     new_code, new_name = new_code.strip().upper(), new_name.strip()
     adding = bool(new_code or new_name)
     if adding:
-        if not CODE.fullmatch(new_code):
-            errors.append(f"Mã mới phải gồm 1 đến 4 chữ hoặc số, không dấu cách (ví dụ LL)")
+        if not (FLOWER_CODE if kind == "flower" else CODE).fullmatch(new_code):
+            errors.append(f"Mã mới phải gồm 1 đến {max_code(kind)} chữ hoặc số, không dấu cách (ví dụ LL)")
         elif new_code in known:
             errors.append(f"Mã {new_code} đã có ({known[new_code]['name']})")
-        if not new_name:
+        if not new_name and kind != "flower":
             errors.append("Nhập tên cho giá trị mới")
     if kind == "style":
         state = {code: bool(r["active"]) for code, r in known.items()}      # rows not submitted keep their state

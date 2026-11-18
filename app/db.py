@@ -149,17 +149,21 @@ def preview_arrangement_code(conn, flowers, style, *, collection="lan"):
 
 
 def create_arrangement(conn, flowers, style, *, pot_type=None, pot_product_id=None,
-                       retail_price=None, wholesale_price=None, note=None, collection="lan"):
-    """Create a flower arrangement with its flower lines. Returns (product_id, code)."""
+                       retail_price=None, wholesale_price=None, note=None, collection="lan", maker=None):
+    """Create a flower arrangement with its flower lines. Returns (product_id, code).
+    A flower code not yet in the colour list is added to it (colour left blank)."""
     _require(conn, "pot_type", pot_type, "pot_type")
+    _require(conn, "maker", maker, "maker")
     with transaction(conn):
         flowers, col, parts = _arrangement_parts(conn, flowers, style, collection)
         code, key, seq = _make_code(conn, col["code_template"], parts)
         pid = conn.execute(
             "INSERT INTO product (collection_id, code, group_key, seq, style, pot_type, pot_product_id,"
-            " retail_price, wholesale_price, note) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            " retail_price, wholesale_price, note, maker) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (col["id"], code, key, seq, style, pot_type, pot_product_id,
-             retail_price, wholesale_price, note)).lastrowid
+             retail_price, wholesale_price, note, maker)).lastrowid
+        conn.executemany("INSERT OR IGNORE INTO category (kind, code, name) VALUES ('flower', ?, '')",
+                         [(c,) for c, _, _ in flowers])
         conn.executemany(
             "INSERT INTO product_flower (product_id, position, flower_code, spikes, plants) VALUES (?,?,?,?,?)",
             [(pid, i, c, s, p) for i, (c, s, p) in enumerate(flowers, 1)])
@@ -167,15 +171,16 @@ def create_arrangement(conn, flowers, style, *, pot_type=None, pot_product_id=No
 
 
 def update_product(conn, product_id, *, pot_type=None, retail_price=None, wholesale_price=None,
-                   note=None, hidden=False):
+                   note=None, hidden=False, maker=None):
     """Edit the fields that do not affect the code. Style, flowers and plants are not editable:
     a change there means a new product with a new code (see the 'new version' flow)."""
     _require(conn, "pot_type", pot_type, "pot_type")
+    _require(conn, "maker", maker, "maker")
     with transaction(conn):
         n = conn.execute(
-            "UPDATE product SET pot_type = ?, retail_price = ?, wholesale_price = ?, note = ?, hidden = ?,"
+            "UPDATE product SET pot_type = ?, retail_price = ?, wholesale_price = ?, note = ?, hidden = ?, maker = ?,"
             " updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (pot_type, retail_price, wholesale_price, note, int(bool(hidden)), product_id)).rowcount
+            (pot_type, retail_price, wholesale_price, note, int(bool(hidden)), maker, product_id)).rowcount
         if n == 0:
             raise ValueError(f"unknown product {product_id}")
 

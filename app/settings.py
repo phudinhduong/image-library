@@ -7,15 +7,13 @@ import string
 
 LOGO_MODES = ("none", "color", "white")
 LOGO_POSITIONS = ("top_left", "top_center", "top_right", "bottom_left", "bottom_center", "bottom_right")
-DEFAULTS = {"caption_template": "{name}\nGiá: {price}\nMã: {code}", "layout": "", "layout_applied": "",
-            "admin_hash": "", "session_secret": ""}
+DEFAULTS = {"caption_template": "{name}\nMã: {code}", "layout": "", "layout_applied": "",
+            "session_secret": "", "price_formula": "gia_chau + gia_kieu * so_canh"}
 
 # placeholder -> what it is (listed on the settings page)
 FIELDS = {
     "code": "Mã sản phẩm, ví dụ V3-9-LL-01",
     "name": "Tên hiển thị, ví dụ Lan leo lũa – V3 ×3 – chậu Gốm sứ khác",
-    "price": "Giá lẻ, ví dụ 1.500.000đ (chưa có giá thì là Liên hệ)",
-    "wholesale": "Giá sỉ (để trống nếu người xem không được thấy giá sỉ)",
     "flowers": "Danh sách hoa, ví dụ V3 ×5, A33-2v ×4",
     "plants": "Tổng số cây",
     "spikes": "Tổng số vòi (cành)",
@@ -51,6 +49,7 @@ def check_template(template):
 
 def caption(template, values):
     """Fill the template; a missing value becomes an empty string instead of an error."""
+    template = "\n".join(l for l in template.split("\n") if "{price}" not in l and "{wholesale}" not in l)   # prices are internal only
     try:
         return template.format_map({k: values.get(k, "") for k in FIELDS}).strip()
     except (KeyError, ValueError, IndexError):

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Tài khoản · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<main class="page">
+  <h1>Tài khoản</h1>
+  <p class="hint"><strong>Nhân viên</strong>: tra cứu, gửi ảnh, thêm và sửa mẫu, xem giá tham khảo (không sửa giá). <strong>Admin</strong>: làm được tất cả. Khóa tài khoản hoặc đổi mật khẩu thì người đó bị đăng xuất.</p>
+  {% if saved %}<p class="okmsg" role="status">Đã lưu.</p>{% endif %}
+  {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+  <section class="panel">
+    <h2>Tài khoản hiện có</h2>
+    {% for u in users %}
+    <form method="post" action="/tai-khoan/{{ u.id }}" class="two">
+      <label><span>{{ u.username }}</span><input name="display_name" value="{{ u.display_name }}" aria-label="Tên hiển thị của {{ u.username }}"></label>
+      <label><span>Vai trò</span>
+        <select name="role"><option value="staff" {% if u.role == 'staff' %}selected{% endif %}>Nhân viên</option><option value="admin" {% if u.role == 'admin' %}selected{% endif %}>Admin</option></select></label>
+      <label><span>Mật khẩu mới (để trống nếu giữ)</span><input type="password" name="password" autocomplete="new-password"></label>
+      <label class="check"><input type="checkbox" name="active" value="1" {% if u.active %}checked{% endif %}> Đang dùng</label>
+      <button type="submit">Lưu</button>
+    </form>
+    {% endfor %}
+  </section>
+
+  <section class="panel">
+    <h2>Thêm tài khoản</h2>
+    <form method="post" action="/tai-khoan/them">
+      <div class="two">
+        <label><span>Tên đăng nhập (chữ và số)</span><input name="username" value="{{ form.username }}" autocomplete="off" autocapitalize="none"></label>
+        <label><span>Tên hiển thị</span><input name="display_name" value="{{ form.display_name }}"></label>
+        <label><span>Mật khẩu (ít nhất 6 ký tự)</span><input type="password" name="password" autocomplete="new-password"></label>
+        <label><span>Vai trò</span>
+          <select name="role"><option value="staff" {% if form.role != 'admin' %}selected{% endif %}>Nhân viên</option><option value="admin" {% if form.role == 'admin' %}selected{% endif %}>Admin</option></select></label>
+      </div>
+      <button type="submit" class="primary">Thêm</button>
+    </form>
+  </section>
+</main>
+{% endblock %}

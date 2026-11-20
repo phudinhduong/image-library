@@ -24,15 +24,6 @@
   <ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
   {% endif %}
 
-  <section class="quick">
-    <label>Điền nhanh <span class="opt">gõ một dòng, ví dụ <code>242 - 4 bầu - tc - anh khanh</code></span>
-      <textarea id="quicktext" rows="2" aria-describedby="quickhint"></textarea></label>
-    <p class="hint" id="quickhint">Thứ tự: hoa - kiểu trồng - thợ - chậu - giá - ghi chú</p>
-    <button type="button" id="quickgo" class="secondary">Xem trước</button>
-    <ul id="quickmsg" class="errors" hidden></ul>
-    <div id="quickchips" class="chips" hidden></div>
-  </section>
-
   <form id="addform" novalidate method="post" action="/them" enctype="multipart/form-data">
     {% if form.from_id %}
     <div class="banner">
@@ -43,62 +34,80 @@
       {% if form.from_photos %}<label class="check"><input type="checkbox" name="copy_photos" value="1" {% if form.copy_photos %}checked{% endif %}> Chép {{ form.from_photos }} ảnh sang mẫu mới (chèn lại mã mới)</label>{% endif %}
     </div>
     {% endif %}
-    <label>Kiểu trồng
-      <select name="style">
-        <option value="">— Chọn —</option>
-        {% for code, name in opts.styles %}<option value="{{ code }}" {% if form.style == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-      </select>
-    </label>
-
-    <fieldset>
-      <legend>Hoa</legend>
-      <p class="hint">Mã hoa ví dụ V3. Loại đầu tiên là hoa chính. Từ 2 mã hoa khác nhau thì mã chậu là <strong>MIX</strong>. Gõ số cây rồi Enter để thêm dòng.</p>
-      <div id="flowers">
-        {% for code, spikes, plants in form.flowers %}{{ flower_row(code, spikes, plants) }}{% endfor %}
-      </div>
-      <button type="button" id="addflower" class="secondary">+ Thêm loại hoa</button>
-      <datalist id="flowerlist">{% for c in opts.flowers %}<option value="{{ c }}">{% endfor %}</datalist>
-      <template id="flowerrow">{{ flower_row('', '1', '') }}</template>
-    </fieldset>
-
-    <label>Thợ làm <span class="opt">tùy chọn</span>
-      <select name="maker">
-        <option value="">Chưa ghi</option>
-        {% for code, name in opts.makers %}<option value="{{ code }}" {% if form.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-      </select>
-    </label>
-
-    <label>Loại chậu
-      <select name="pot_type">
-        <option value="">Chưa rõ</option>
-        {% for code, name in opts.pot_types %}<option value="{{ code }}" {% if form.pot == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-      </select>
-    </label>
-
-    <div class="two">
-      <label><span>Giá lẻ (đ) <span class="opt">tùy chọn</span></span>
-        <input name="retail_price" value="{{ form.retail }}" inputmode="numeric" data-money aria-describedby="retailhint"></label>
-      <label><span>Giá sỉ (đ) <span class="opt">tùy chọn</span></span>
-        <input name="wholesale_price" value="{{ form.wholesale }}" inputmode="numeric" data-money></label>
-    </div>
-    <p class="hint" id="retailhint">Gõ số thôi, ví dụ 1500000. Dấu chấm tự thêm.</p>
-
-    <label><span>Ghi chú <span class="opt">tùy chọn</span></span>
-      <textarea name="note" rows="2" aria-describedby="notehint">{{ form.note }}</textarea></label>
-    <p class="hint" id="notehint">Ví dụ: chậu sóng 28x28</p>
-
     <fieldset>
       <legend>Ảnh</legend>
-      <p class="hint">Chọn ảnh hoặc chụp trực tiếp, có thể thêm từng ảnh một. Ảnh có thiệp hoặc tên khách: tick <strong>Chỉ nội bộ</strong> để không gửi khách, không đăng.</p>
+      <p class="hint">Bấm nhiều lần để thêm từng ảnh. Ảnh có thiệp hoặc tên khách: tick <strong>Chỉ nội bộ</strong> để không gửi khách, không đăng.</p>
       {% if errors and form.flowers %}<p class="hint warn">Trình duyệt không giữ lại ảnh đã chọn, hãy chọn lại ảnh.</p>{% endif %}
-      <input type="file" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-main data-position-name="position" data-default-position="{{ default_position }}" data-logo-name="logo_mode" data-logo-pos-name="logo_pos" data-has-logo="{{ 1 if logo.has else 0 }}" data-default-logo="{{ logo.mode }}" data-default-logo-pos="{{ logo.position }}">
+      <label class="photobtn">📷 Chụp hoặc chọn ảnh
+        <input type="file" class="vh" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-main data-position-name="position" data-default-position="{{ default_position }}" data-logo-name="logo_mode" data-logo-pos-name="logo_pos" data-has-logo="{{ 1 if logo.has else 0 }}" data-default-logo="{{ logo.mode }}" data-default-logo-pos="{{ logo.position }}"></label>
       <ul id="previews" class="previews"></ul>
     </fieldset>
 
-    <p class="codebox">Mã sẽ là <strong id="codepreview">…</strong><br>
-      <span class="hint">Đã cấp mã thì không đổi được. Kiểm tra kỹ hoa, số cây và vòi trước khi lưu.</span></p>
+    <fieldset>
+      <legend>Tạo mã <span class="opt">bắt buộc</span></legend>
+      <div class="modes" role="group" aria-label="Cách nhập">
+        <button type="button" data-mode="quick">Gõ 1 dòng</button><button type="button" data-mode="manual">Điền từng ô</button>
+      </div>
+      <div id="quickpane" hidden>
+        <label>Gõ hoặc dán, ví dụ <code>242 mini 4 bầu - tc - anh khanh - 1.5tr</code>
+          <textarea id="quicktext" rows="3" aria-describedby="quickhint" autocapitalize="off" spellcheck="false"></textarea></label>
+        <p class="hint" id="quickhint">Cách nhau bằng dấu <code>-</code> hoặc dấu phẩy. Hoa: mã + số <code>bầu</code>/<code>cây</code>; <code>mini</code> hoặc <code>2v</code> là 2 vòi, không ghi là 1 vòi. Nhiều hoa nối bằng <code>+</code>. Thêm kiểu trồng, thợ, chậu, giá, <code>sỉ</code> + giá, <code>thiệp</code>.</p>
+        <ul id="quickmsg" class="errors" hidden></ul>
+        <ul id="quickwarn" class="qwarn" hidden></ul>
+        <div id="quickchips" class="chips" hidden></div>
+      </div>
+      <div id="manualpane">
+        <p class="hint">Dòng đầu là hoa chính. Gõ số cây rồi Enter để thêm loại hoa. <strong id="mixhint" hidden>Có từ 2 loại hoa nên mã sẽ là MIX.</strong></p>
+        <div id="flowers">
+          {% for code, spikes, plants in form.flowers %}{{ flower_row(code, spikes, plants) }}{% endfor %}
+        </div>
+        <button type="button" id="addflower" class="secondary">+ Thêm loại hoa</button>
+        <datalist id="flowerlist">{% for c in opts.flowers %}<option value="{{ c }}">{% endfor %}</datalist>
+        <template id="flowerrow">{{ flower_row('', '1', '') }}</template>
 
-    <button type="submit" class="primary">Lưu mẫu</button>
+        <div class="grp"><span class="lbl">Kiểu trồng</span>
+          <input type="hidden" name="style" value="{{ form.style }}">
+          <div class="choice" data-choice="style" role="group" aria-label="Kiểu trồng">
+            {% for code, name in opts.styles %}<button type="button" data-v="{{ code }}" aria-pressed="{{ 'true' if form.style == code else 'false' }}">{{ name }}</button>{% endfor %}
+          </div>
+          <p class="serr" id="styleerr" hidden>Chọn kiểu trồng</p>
+        </div>
+      </div>
+
+      <p class="codebox">Mã sẽ là <strong id="codepreview" class="codeout">…</strong><br><span class="hint">Không đổi được sau khi lưu.</span></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Thông tin thêm <span class="opt">sửa sau được</span></legend>
+      <div class="grp"><span class="lbl">Loại chậu</span>
+        <input type="hidden" name="pot_type" value="{{ form.pot }}">
+        <div class="choice" data-choice="pot_type" data-optional role="group" aria-label="Loại chậu">
+          {% for code, name in opts.pot_types %}<button type="button" data-v="{{ code }}" aria-pressed="{{ 'true' if form.pot == code else 'false' }}">{{ name }}</button>{% endfor %}
+        </div>
+      </div>
+
+      <label>Thợ làm
+        <select name="maker">
+          <option value="">Chưa ghi</option>
+          {% for code, name in opts.makers %}<option value="{{ code }}" {% if form.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+      </label>
+
+      {% if request.state.user.role == 'admin' %}
+      <label><span>Giá chậu (đ)</span>
+        <input name="pot_price" value="{{ form.pot_price }}" inputmode="numeric" data-money aria-describedby="potpricehint"></label>
+      <p class="hint" id="potpricehint">Gõ số thôi, ví dụ 500000. Dấu chấm tự thêm.</p>
+      {% endif %}
+
+      <label><span>Ghi chú</span>
+        <textarea name="note" rows="2" aria-describedby="notehint">{{ form.note }}</textarea></label>
+      <p class="hint" id="notehint">Ví dụ: hoa trắng viền tím, có nơ đỏ</p>
+    </fieldset>
+
+    <div class="savebar">
+      <span class="codeout" aria-live="polite">…</span>
+      <button type="submit" class="primary" id="savebtn">Lưu mẫu</button>
+    </div>
   </form>
 </main>
 {% endblock %}

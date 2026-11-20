@@ -12,18 +12,26 @@
 </head>
 <body>
 {% set path = request.url.path %}
+{% set me = request.state.user %}
+{% set is_admin = me and me.role == 'admin' %}
 <header class="site">
   <div class="site-in">
     <a class="brand" href="/" aria-label="Kho ảnh chậu lan, về trang tra cứu">
       <span class="mark" aria-hidden="true">K</span><span class="brand-text">Kho ảnh <span class="long">chậu lan</span></span>
     </a>
-    <nav aria-label="Chức năng">
+    {% if me %}<nav aria-label="Chức năng">
       <a href="/" {% if path == '/' or path.startswith('/p/') %}aria-current="page"{% endif %}>Tra cứu</a>
       <a href="/bang" {% if path.startswith('/bang') %}aria-current="page"{% endif %}>Bảng</a>
       <a href="/them" {% if path.startswith('/them') %}aria-current="page"{% endif %}>Thêm<span class="long"> mẫu</span></a>
-      <a href="/danh-muc" {% if path.startswith('/danh-muc') %}aria-current="page"{% endif %}>Danh mục</a>
-      <a href="/he-thong" {% if path.startswith('/he-thong') or path.startswith('/huong-dan') %}aria-current="page"{% endif %}>Hệ thống</a>
+      {% if is_admin %}<a href="/danh-muc" {% if path.startswith('/danh-muc') %}aria-current="page"{% endif %}>Danh mục</a>
+      <a href="/cong-thuc-gia" {% if path.startswith('/cong-thuc-gia') %}aria-current="page"{% endif %}>Công thức giá</a>
+      <a href="/tai-khoan" {% if path.startswith('/tai-khoan') %}aria-current="page"{% endif %}>Tài khoản</a>
+      <a href="/he-thong" {% if path.startswith('/he-thong') or path.startswith('/huong-dan') %}aria-current="page"{% endif %}>Hệ thống</a>{% endif %}
     </nav>
+    <form method="post" action="/dang-xuat" class="whoami">
+      <a href="/doi-mat-khau" title="Đổi mật khẩu">{{ me.display_name or me.username }}{% if is_admin %} (admin){% endif %}</a>
+      <button type="submit" class="ghostbtn">Đăng xuất</button>
+    </form>{% endif %}
   </div>
 </header>
 
@@ -36,9 +44,9 @@
     {% if foot.count is not none %}<span class="muted">{{ foot.count }} mẫu</span>{% endif %}
     <span class="spacer"></span>
     <a href="/huong-dan">Hướng dẫn</a>
-    <a href="/cau-hinh-anh">Logo</a>
+    {% if is_admin %}<a href="/cau-hinh-anh">Logo</a>
     <a href="/cau-hinh-api">API</a>
-    <a href="/he-thong">Hệ thống</a>
+    <a href="/he-thong">Hệ thống</a>{% endif %}
   </div>
 </footer>
 <div id="pickbar" class="pickbar" hidden>

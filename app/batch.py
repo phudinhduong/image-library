@@ -31,8 +31,7 @@ def ids_for_codes(conn, codes):
     return ids, unknown
 
 
-def collect(conn, ids, *, all_photos=False, include_internal=False, include_hidden=False,
-            show_price=True, show_wholesale=False):
+def collect(conn, ids, *, all_photos=False, include_internal=False, include_hidden=False):
     """Returns (items, skipped_ids). Each item: id, code, name, caption, photos (facts photo dicts).
     Without all_photos only the main (first sendable) photo of each product is taken."""
     template = settings.get(conn, "caption_template")
@@ -45,8 +44,7 @@ def collect(conn, ids, *, all_photos=False, include_internal=False, include_hidd
             continue
         photos = [p for p in f["photos"] if include_internal or not p["internal"]]
         items.append({"id": i, "code": f["row"]["code"], "name": f["name"], "hidden": bool(f["row"]["hidden"]),
-                      "caption": settings.caption(template, search.caption_values(
-                          f, show_price=show_price, show_wholesale=show_wholesale)),
+                      "caption": settings.caption(template, search.caption_values(f)),
                       "photos": photos if all_photos else photos[:1], "photo_count": len(photos)})
     return items, skipped
 

@@ -67,14 +67,21 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 
 ### Mật khẩu chủ
 
-Bấm đúp `scripts\dat_mat_khau.bat` để đặt (hoặc đổi) mật khẩu. Sau đó các trang `/cau-hinh-*`, `/danh-muc`, `/he-thong`, việc **xóa ảnh** và **ẩn mẫu** cần đăng nhập ở `/dang-nhap` (nhớ 30 ngày). Tra cứu, thêm và sửa giá thì nhân viên không cần đăng nhập. Chưa đặt mật khẩu thì mọi trang mở như trước. Mọi thay đổi trên mẫu được ghi lại và hiện ở cuối trang sửa.
+**Mọi trang đều cần đăng nhập** ở `/dang-nhap` (nhớ 30 ngày), trừ `/healthz` và `/api/v1` (API dùng khóa API riêng). Có hai vai trò:
+
+- **Nhân viên** (`staff`): tra cứu, gửi ảnh, thêm mẫu, nhập nhanh, sửa mẫu (ghi chú, thợ, chậu, thẻ, ảnh), xem giá tham khảo và giá chậu nhưng không sửa giá.
+- **Admin**: làm được tất cả, gồm sửa giá chậu, ẩn mẫu, xóa ảnh, `/danh-muc` (kể cả giá kiểu trồng), `/cong-thuc-gia`, `/tai-khoan`, `/cau-hinh-*`, `/he-thong`, `/thung-rac`, `/gia-hang-loat`, `/xuat-csv`.
+
+**Tài khoản có sẵn** (tạo lúc chạy lần đầu): `admin` / `admin@123456` và `user` / `user@123`. **Hãy đổi mật khẩu** (bấm tên ở góc phải trên, hoặc admin đổi ở `/tai-khoan`) trước khi mở máy ra ngoài mạng nội bộ. Admin thêm tài khoản riêng cho từng nhân viên ở `/tai-khoan` để nhật ký ghi đúng người sửa. Khóa tài khoản hoặc đổi mật khẩu thì người đó bị đăng xuất. Quên mật khẩu admin: bấm đúp `scripts\dat_mat_khau.bat` (hoặc `python -m app.auth reset admin`). Nhập sai mật khẩu 5 lần thì khóa tài khoản 5 phút.
+
+**Giá tham khảo:** `/cong-thuc-gia` (admin) chứa một công thức, mặc định `gia_chau + gia_kieu * so_canh`. `gia_chau` là giá chậu nhập tay từng mẫu, `gia_kieu` là giá một cành của kiểu trồng (nhập ở `/danh-muc`), `so_canh` = tổng số vòi, `so_cay` = tổng số cây. Giá tính lúc hiển thị, không làm tròn, thiếu số nào thì hiện «—». Không có giá lẻ, giá sỉ hay tổng giá bán. **Giá chỉ dùng trong nội bộ**: không vào mô tả gửi khách, API hay CSV. Mọi thay đổi trên mẫu được ghi lại (kèm tên người sửa) và hiện ở cuối trang sửa.
 
 ## 6. Các màn hình
 
 | Địa chỉ | Việc |
 |---|---|
 | `/` | Tra cứu: tìm, lọc, xem ảnh, chép mô tả |
-| `/them` | Thêm mẫu mới, có ô "Điền nhanh" đọc một dòng như `242 - 4 bầu - tc - anh khanh` (mã sẽ cấp hiện trước khi lưu, cảnh báo ảnh trùng, chọn góc chèn mã cho từng ảnh) |
+| `/them` | Thêm mẫu mới, nhập bằng một dòng như `242 mini 4 bầu - tc - anh khanh` hoặc điền từng ô (mã sẽ cấp hiện trước khi lưu, cảnh báo ảnh trùng, chọn góc chèn mã cho từng ảnh) |
 | `/bang` | Bảng nội bộ: cả kho dạng bảng, tìm, lọc, sắp xếp, chọn cột; chủ xuất CSV theo bộ lọc |
 | `/p/<id>/sua` | Sửa mẫu và ảnh (đổi ảnh chính, góc chèn mã, xóa, thêm) |
 | `/danh-muc` | Thêm hoặc ẩn kiểu trồng, loại chậu, thợ làm; điền màu cho mã hoa (mã không đổi và không xóa được) |
@@ -111,7 +118,7 @@ Lưu ý: ảnh studio đã có logo sẵn thì bỏ tick **Ghép logo** (hoặc 
 .venv\Scripts\python -m unittest
 ```
 
-Biến môi trường: `KHO_DB`, `KHO_PHOTOS`, `KHO_HOST`, `KHO_PORT`. Chưa có đăng nhập: ai vào được địa chỉ đều tra cứu, thêm và sửa được, nên **không mở cổng 8000 ra internet**.
+Biến môi trường: `KHO_DB`, `KHO_PHOTOS`, `KHO_HOST`, `KHO_PORT`. Đã có đăng nhập, nhưng vẫn nên **không mở cổng 8000 ra internet** (mật khẩu mặc định phải đổi trước).
 
 Hướng dẫn cho nhân viên: [docs/huong-dan-nhan-vien.md](docs/huong-dan-nhan-vien.md).
 
@@ -119,8 +126,10 @@ Hướng dẫn cho nhân viên: [docs/huong-dan-nhan-vien.md](docs/huong-dan-nha
 
 | Địa chỉ | Việc |
 |---|---|
-| `/` | Sắp xếp (mới nhất, giá tăng, giá giảm), lọc theo thẻ, số cây, số vòi. Ô tìm khớp cả ghi chú và loại chậu |
+| `/` | Sắp xếp (mới nhất, giá chậu tăng, giá chậu giảm), lọc theo thẻ, số cây, số vòi. Ô tìm khớp cả ghi chú và loại chậu |
 | `/p/{id}/sua` | Gắn thẻ theo dịp (Tết, Khai trương, Sinh nhật, Chia buồn, hoặc thẻ mới) |
-| `/gia-hang-loat` | (chủ) Tick mẫu, Gửi loạt, "Sửa giá các mẫu này": đặt giá mới hoặc tăng giảm %, xem trước rồi áp dụng |
+| `/gia-hang-loat` | (admin) Tick mẫu, Gửi loạt, "Sửa giá chậu các mẫu này": đặt giá mới hoặc tăng giảm %, xem trước rồi áp dụng |
+| `/cong-thuc-gia` | (admin) Công thức giá tham khảo, xem thử trên mẫu thật |
+| `/tai-khoan` | (admin) Thêm, khóa, đổi vai trò, đặt lại mật khẩu |
 | `/thung-rac` | (chủ) Khôi phục ảnh đã xóa, xóa hẳn ảnh quá 30 ngày |
 | `/xuat-csv` | (chủ) Tải danh sách mẫu, mở bằng Excel |

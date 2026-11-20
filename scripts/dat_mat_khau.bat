@@ -1,8 +1,9 @@
 @echo off
-rem Set or change the owner password (asks twice, shows nothing while typing).
+rem Reset the password of an account (asks twice, shows nothing while typing). Use it when the admin password is forgotten.
 cd /d "%~dp0.."
 set PY=python
 if exist ".venv\Scripts\python.exe" set PY=.venv\Scripts\python.exe
 set PYTHONIOENCODING=utf-8
-"%PY%" -m app.auth
+set /p U=Ten dang nhap (vi du admin): 
+"%PY%" -m app.auth reset %U%
 pause

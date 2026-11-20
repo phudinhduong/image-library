@@ -14,7 +14,8 @@ HONORIFIC = re.compile(r"(?:anh|chi|em|a|c)\s+(\S.*)")
 INTERNAL = {"noi bo", "thiep", "co thiep", "anh noi bo", "anh thiep"}
 UNIT = r"(?:bau|cay|c|x)"
 COUNT = re.compile(rf"(?:x\s*(\d+)|(\d+)\s*{UNIT})")                             # 'x4', '4 bầu', '4c' (a bare '4' is handled apart)
-FLOWER = re.compile(rf"([a-z0-9]+?)(?:[\s-]*(2v))?(?:\s*x\s*(\d+)|\s+(\d+)\s*{UNIT}?|)")
+SPIKES = r"(?:[12]\s*v|[12]\s*voi|mini)"                                         # '2v', '2 vòi', 'mini' (mini is always 2 spikes)
+FLOWER = re.compile(rf"(?:(mini)\s+)?([a-z0-9]+?)(?:[\s-]*({SPIKES}))?(?:\s*x\s*(\d+)|\s+(\d+)\s*{UNIT}?|)")
 MONEY = re.compile(r"(?:(si)\s*)?(?:(\d+)tr(\d+)?|(\d+(?:[.,]\d+)?)\s*(k|tr|trieu)|(\d{1,3}(?:[.,]\d{3})+)\s*(?:d|vnd)?|(\d+)\s*(?:d|vnd|dong))")
 
 
@@ -47,20 +48,25 @@ def _lookup(conn, kind):
 def _flower_part(f):
     """Folded text of one '+' piece -> (CODE, spikes, count or None), or None when it is not a flower."""
     m = FLOWER.fullmatch(f.strip())
-    if not m or m.group(1).isalpha() and not (m.group(3) or m.group(4)):
+    if not m or m.group(2) == "mini" or m.group(2).isalpha() and not (m.group(4) or m.group(5)):
         return None                                          # a plain word is a note, not a flower code
-    code, two, a, b = m.groups()
-    return code.upper(), 2 if two else 1, int(a or b) if (a or b) else None
+    pre, code, sp, a, b = m.groups()
+    return code.upper(), _spikes(pre or sp), int(a or b) if (a or b) else None
 
 
-def parse(conn, text):
-    """Returns {flowers [[code, spikes, plants]], colors {code: colour}, style, maker, pot_type, retail, wholesale,
+def _spikes(s):
+    """'mini', '2v', '2 voi' -> 2; '1v', nothing -> 1."""
+    return 2 if s and (s == "mini" or s.startswith("2")) else 1
+
+
+def parse(conn, text, *, allow_price=False):
+    """Returns {flowers [[code, spikes, plants]], colors {code: colour}, style, maker, pot_type, pot_price,
     internal, note, code (preview, not reserved), warnings, errors, style_name, maker_name, pot_name}."""
     lists = {k: _lookup(conn, k) for k in ("style", "maker", "pot_type")}
     names = {k: dict(conn.execute("SELECT code, name FROM category WHERE kind = ?", (k,))) for k in lists}
     got = {"style": None, "maker": None, "pot_type": None}
     flowers, notes, errors, warnings = [], [], [], []        # flowers: [code, spikes, count|None]
-    retail = wholesale = None
+    pot_price = None
     internal = False
 
     def put(kind, code, label):
@@ -73,10 +79,10 @@ def parse(conn, text):
             continue
         f = fold(part)
         if (m := _money(f)):
-            if m[0]:
-                wholesale = m[1]
+            if allow_price:                                  # a price typed in the line is the pot price (admin only)
+                pot_price = m[1]
             else:
-                retail = m[1]
+                warnings.append(f"Bỏ qua giá «{part}»: chỉ admin nhập giá chậu")
         elif f in INTERNAL:
             internal = True
         elif f in lists["style"]:
@@ -87,6 +93,8 @@ def parse(conn, text):
             put("maker", lists["maker"][f], "thợ")
         elif (h := HONORIFIC.fullmatch(f)) and h.group(1) in lists["maker"]:
             put("maker", lists["maker"][h.group(1)], "thợ")
+        elif re.fullmatch(SPIKES, f) and flowers:                                   # '242 - mini - 4 bầu'
+            flowers[-1][1] = _spikes(f)
         elif (m := COUNT.fullmatch(f)) or (f.isdigit() and flowers):                   # a count, or a bare number after a flower
             n = int(m.group(1) or m.group(2)) if m else int(f)
             if flowers and flowers[-1][2] is None:
@@ -117,9 +125,8 @@ def parse(conn, text):
         errors.append(f"Thiếu kiểu trồng ({styles})")
     if got["maker"] is None:
         warnings.append("Chưa có thợ làm")
-    for label, v in (("Giá lẻ", retail), ("Giá sỉ", wholesale)):
-        if v is not None and v > entry.MAX_MONEY:
-            errors.append(f"{label} quá lớn")
+    if pot_price is not None and pot_price > entry.MAX_MONEY:
+        errors.append("Giá chậu quá lớn")
     colors = {r[0]: r[1] for r in conn.execute("SELECT code, name FROM category WHERE kind = 'flower'")}
     for c, _, _ in merged:
         if c not in colors:
@@ -131,7 +138,7 @@ def parse(conn, text):
         except ValueError as e:
             errors.append(str(e))
     return {"flowers": [list(x) for x in merged], "colors": {c: colors.get(c, "") for c, _, _ in merged},
-            "style": got["style"], "maker": got["maker"], "pot_type": got["pot_type"], "retail": retail,
-            "wholesale": wholesale, "internal": internal, "note": ", ".join(notes), "code": code,
+            "style": got["style"], "maker": got["maker"], "pot_type": got["pot_type"], "pot_price": pot_price,
+            "internal": internal, "note": ", ".join(notes), "code": code,
             "style_name": names["style"].get(got["style"]), "maker_name": names["maker"].get(got["maker"]),
             "pot_name": names["pot_type"].get(got["pot_type"]), "warnings": warnings, "errors": errors}

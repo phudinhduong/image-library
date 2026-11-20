@@ -17,13 +17,13 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import api, auth, batch, catalog, db, entry, images, layout, quick, rerender, search, settings, system
+from app import api, auth, batch, catalog, db, entry, images, layout, pricing, quick, rerender, search, settings, system
 
 HERE = Path(__file__).parent
 # /bang columns: (key, title, sortable, shown at first)
 TABLE_COLS = [("code", "Mã", True, True), ("flower", "Hoa", True, True), ("color", "Màu", True, True), ("plants", "Số cây", True, True),
               ("spikes", "Số vòi", True, False), ("style", "Kiểu trồng", True, True), ("pot", "Loại chậu", True, True),
-              ("maker", "Thợ làm", True, True), ("retail", "Giá lẻ", True, True), ("wholesale", "Giá sỉ", True, False),
+              ("maker", "Thợ làm", True, True), ("ref", "Giá tham khảo (theo cành)", False, True), ("pot_price", "Giá chậu", True, True),
               ("photos", "Số ảnh", True, True), ("tags", "Thẻ", False, False), ("note", "Ghi chú", False, True),
               ("created", "Ngày tạo", True, True), ("updated", "Ngày sửa", True, False), ("hidden", "Trạng thái", True, False)]
 
@@ -45,6 +45,7 @@ def create_app(db_path=None, photos_root=None):
     photos_root = Path(photos_root or os.environ.get("KHO_PHOTOS", "photos"))
     boot = db.connect(db_path)
     db.migrate(boot)
+    auth.ensure_default_users(boot)
     boot.close()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -73,18 +74,27 @@ def create_app(db_path=None, photos_root=None):
         return await call_next(request)
 
     @app.middleware("http")
-    async def owner_pages(request: Request, call_next):
-        """Settings, lists and system pages need the owner's login (once a password is set)."""
-        if auth.is_locked_path(request.url.path):
+    async def login_gate(request: Request, call_next):
+        """Every page needs a login; the admin pages (auth.ADMIN_PATHS) need the admin role. request.state.user = the account."""
+        path = request.url.path
+        request.state.user = None
+        if not path.startswith(("/static/", "/api/v1/")):
             conn = db.connect(db_path)
             try:
-                ok = auth.is_admin(conn, request)
+                request.state.user = auth.current_user(conn, request)
             finally:
                 conn.close()
-            if not ok:
-                if request.method == "GET":
-                    return RedirectResponse("/dang-nhap?" + urlencode({"next": request.url.path}), status_code=303)
-                return PlainTextResponse("Cần đăng nhập chủ.", status_code=403)
+        user = request.state.user
+        if auth.is_public(path):
+            return await call_next(request)
+        if user is None:
+            if request.method == "GET":
+                return RedirectResponse("/dang-nhap?" + urlencode({"next": path}), status_code=303)
+            return PlainTextResponse("Cần đăng nhập.", status_code=401)
+        if auth.is_admin_path(path) and not auth.is_admin(user):
+            if request.method == "GET":
+                return error_page(request, 403, "Trang này chỉ dành cho admin.")
+            return PlainTextResponse("Chỉ admin được làm việc này.", status_code=403)
         return await call_next(request)
 
     def error_page(request, status, message):
@@ -112,7 +122,7 @@ def create_app(db_path=None, photos_root=None):
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals["footer"] = lambda: system.footer(db_path)
-    templates.env.globals["LOG_LABELS"] = {"pot_type": "Loại chậu", "retail": "Giá lẻ", "wholesale": "Giá sỉ", "note": "Ghi chú",
+    templates.env.globals["LOG_LABELS"] = {"pot_type": "Loại chậu", "pot_price": "Giá chậu", "retail": "Giá lẻ (cũ)", "wholesale": "Giá sỉ (cũ)", "note": "Ghi chú",
                                            "hidden": "Ẩn (1 = ẩn)", "maker": "Thợ làm", "tags": "Thẻ", "delete_photo": "Xóa ảnh", "add_photo": "Thêm ảnh"}
     templates.env.globals["POSITIONS"] = [("bottom_right", "Dưới phải"), ("bottom_left", "Dưới trái"),
                                           ("top_right", "Trên phải"), ("top_left", "Trên trái")]
@@ -145,24 +155,118 @@ def create_app(db_path=None, photos_root=None):
         return n if n.startswith("/") and not n.startswith(("//", "/\\")) else "/"
 
     @app.get("/dang-nhap")
-    def login_form(request: Request, next: str = "/he-thong"):
-        return templates.TemplateResponse(request, "login.html", {"next": safe_next(next), "error": ""})
+    def login_form(request: Request, next: str = "/"):
+        return templates.TemplateResponse(request, "login.html", {"next": safe_next(next), "error": "", "username": ""})
 
     @app.post("/dang-nhap")
-    def login(request: Request, password: str = Form(""), next: str = Form("/"), conn=Depends(get_conn)):
-        if auth.has_password(conn) and not auth.check_password(conn, password):
-            return templates.TemplateResponse(request, "login.html", {"next": safe_next(next), "error": "Sai mật khẩu."},
+    def login(request: Request, username: str = Form(""), password: str = Form(""), next: str = Form("/"), conn=Depends(get_conn)):
+        user, error = auth.login(conn, username, password)
+        if error:
+            return templates.TemplateResponse(request, "login.html", {"next": safe_next(next), "error": error, "username": username},
                                               status_code=401)
         r = RedirectResponse(safe_next(next), status_code=303)
-        if auth.has_password(conn):
-            r.set_cookie(auth.COOKIE, auth.make_cookie(conn), max_age=auth.DAYS * 86400, httponly=True, samesite="lax")
+        r.set_cookie(auth.COOKIE, auth.make_cookie(conn, user), max_age=auth.DAYS * 86400, httponly=True, samesite="lax")
         return r
 
     @app.post("/dang-xuat")
     def logout():
-        r = RedirectResponse("/", status_code=303)
+        r = RedirectResponse("/dang-nhap", status_code=303)
         r.delete_cookie(auth.COOKIE)
         return r
+
+    def me(request):
+        return request.state.user
+
+    def is_admin(request):
+        return auth.is_admin(request.state.user)
+
+    def who(request):
+        """(device address, account name) written to the change log."""
+        return (request.client.host if request.client else None), request.state.user["username"]
+
+    # --- accounts (admin) and own password ---------------------------------------------
+
+    def render_accounts(request, conn, errors=None, saved="", form=None, status=200):
+        users = [dict(r) for r in conn.execute("SELECT * FROM app_user ORDER BY role, username")]
+        return templates.TemplateResponse(request, "accounts.html", {
+            "users": users, "errors": errors or [], "saved": saved, "form": form or {}}, status_code=status)
+
+    @app.get("/tai-khoan")
+    def accounts_page(request: Request, saved: str = "", conn=Depends(get_conn)):
+        return render_accounts(request, conn, saved=saved)
+
+    @app.post("/tai-khoan/them")
+    def account_add(request: Request, username: str = Form(""), display_name: str = Form(""), password: str = Form(""),
+                    role: str = Form("staff"), conn=Depends(get_conn)):
+        error = auth.create_user(conn, username, display_name, password, role)
+        if error:
+            return render_accounts(request, conn, [error], form={"username": username, "display_name": display_name, "role": role}, status=422)
+        return RedirectResponse("/tai-khoan?saved=added", status_code=303)
+
+    @app.post("/tai-khoan/{user_id}")
+    def account_update(request: Request, user_id: int, display_name: str = Form(""), role: str = Form("staff"),
+                       active: str = Form(""), password: str = Form(""), conn=Depends(get_conn)):
+        if password and (error := auth.check_new_password(password)):
+            return render_accounts(request, conn, [error], status=422)
+        if user_id == me(request)["id"] and not active:
+            return render_accounts(request, conn, ["Không tự khóa tài khoản của mình"], status=422)
+        error = auth.update_user(conn, user_id, role=role, active=bool(active), display_name=display_name)
+        if error:
+            return render_accounts(request, conn, [error], status=422)
+        if password:
+            auth.set_password(conn, user_id, password)
+        r = RedirectResponse("/tai-khoan?saved=updated", status_code=303)
+        if user_id == me(request)["id"]:                     # own role / password changed: the old cookie is void, keep this login
+            r.set_cookie(auth.COOKIE, auth.make_cookie(conn, conn.execute("SELECT * FROM app_user WHERE id = ?", (user_id,)).fetchone()),
+                         max_age=auth.DAYS * 86400, httponly=True, samesite="lax")
+        return r
+
+    @app.get("/doi-mat-khau")
+    def password_form(request: Request, saved: str = ""):
+        return templates.TemplateResponse(request, "password.html", {"errors": [], "saved": saved})
+
+    @app.post("/doi-mat-khau")
+    def password_change(request: Request, old: str = Form(""), new: str = Form(""), again: str = Form(""), conn=Depends(get_conn)):
+        u = me(request)
+        error = (auth.check_new_password(new) or ("Hai lần nhập mật khẩu mới không giống nhau" if new != again else None)
+                 or (None if auth.login(conn, u["username"], old)[0] else "Mật khẩu cũ không đúng"))
+        if error:
+            return templates.TemplateResponse(request, "password.html", {"errors": [error], "saved": ""}, status_code=422)
+        auth.set_password(conn, u["id"], new)
+        r = RedirectResponse("/doi-mat-khau?saved=1", status_code=303)
+        r.set_cookie(auth.COOKIE, auth.make_cookie(conn, conn.execute("SELECT * FROM app_user WHERE id = ?", (u["id"],)).fetchone()),
+                     max_age=auth.DAYS * 86400, httponly=True, samesite="lax")
+        return r
+
+    # --- price formula (admin) ----------------------------------------------------------
+
+    def render_formula(request, conn, formula, error=None, saved=False, status=200):
+        rows = []
+        for r in conn.execute("SELECT id FROM product WHERE hidden = 0 ORDER BY id DESC LIMIT 6"):
+            f = search.facts(conn, [r[0]])[r[0]]
+            rr = f["row"]
+            rows.append({"code": rr["code"], "style": rr["style_name"] or "", "pot_price": rr["pot_price"],
+                         "style_price": rr["style_price"], "plants": f["plants"], "spikes": f["spikes"],
+                         "result": pricing.compute(formula, pot_price=rr["pot_price"], style_price=rr["style_price"], flowers=f["flowers"])})
+        return templates.TemplateResponse(request, "formula.html", {
+            "formula": formula, "error": error, "saved": saved, "rows": rows, "vars": pricing.VARS, "money": pricing.money,
+            "styles": [dict(x) for x in conn.execute("SELECT code, name, price FROM category WHERE kind = 'style' AND active = 1 ORDER BY sort_order")]},
+            status_code=status)
+
+    @app.get("/cong-thuc-gia")
+    def formula_page(request: Request, saved: int = 0, conn=Depends(get_conn)):
+        return render_formula(request, conn, pricing.formula(conn), saved=bool(saved))
+
+    @app.post("/cong-thuc-gia")
+    def formula_save(request: Request, formula: str = Form(""), save: str = Form(""), conn=Depends(get_conn)):
+        formula = formula.strip()
+        error = pricing.check(formula)
+        if error:
+            return render_formula(request, conn, formula, error, status=422)
+        if not save:                                          # "Xem thử": show the result, change nothing
+            return render_formula(request, conn, formula)
+        settings.put(conn, "price_formula", formula)
+        return RedirectResponse("/cong-thuc-gia?saved=1", status_code=303)
 
     @app.get("/healthz")
     def healthz(conn=Depends(get_conn)):
@@ -185,11 +289,11 @@ def create_app(db_path=None, photos_root=None):
             "sort": sort, "active_filters": sum(1 for k, v in params.items() if v and k != "q")})
 
     @app.get("/p/{product_id}")
-    def product(request: Request, product_id: int, conn=Depends(get_conn)):
+    def product(request: Request, product_id: int, moi: int = 0, conn=Depends(get_conn)):
         p = search.detail(conn, product_id)
         if p is None:
             raise HTTPException(404, "Không tìm thấy sản phẩm")
-        return templates.TemplateResponse(request, "detail.html", {"p": p})
+        return templates.TemplateResponse(request, "detail.html", {"p": p, "new": bool(moi)})
 
     @app.get("/img/{photo_code}")
     def image(photo_code: str, size: str = "full", conn=Depends(get_conn)):
@@ -207,19 +311,18 @@ def create_app(db_path=None, photos_root=None):
             "default_position": default_position(conn), "logo": logo_context(conn)}, status_code=status)
 
     @app.get("/them")
-    def add_form(request: Request, from_: int = Query(0, alias="from"), conn=Depends(get_conn)):
+    def add_form(request: Request, from_: int = Query(0, alias="from"), same: int = 0, conn=Depends(get_conn)):
         """Blank form, or prefilled from an existing product ("new version": a changed flower or plant count
         needs a new code, so the old product is copied into a new one)."""
-        form = {"style": "", "pot": "", "maker": "", "flowers": [("", "1", "")], "retail": "", "wholesale": "", "note": "", "from_id": 0}
+        form = {"style": "", "pot": "", "maker": "", "flowers": [("", "1", "")], "pot_price": "", "note": "", "from_id": 0}
         if from_:
             v = search.edit_view(conn, from_)
             if v is None:
                 raise HTTPException(404, "Không tìm thấy sản phẩm")
-            form.update(style=v["style"] or "", pot=v["pot_type"], maker=v["maker"], retail=_money(v["retail"]),
-                        wholesale=_money(v["wholesale"]), note=v["note"],
+            form.update(style=v["style"] or "", pot=v["pot_type"], maker=v["maker"], pot_price=_money(v["pot_price"]), note=v["note"],
                         flowers=[(f["code"], str(f["spikes"]), str(f["plants"])) for f in v["flowers"]],
                         from_id=from_, from_code=v["code"], from_photos=len(v["photos"]),
-                        hide_old=True, copy_photos=bool(v["photos"]))
+                        hide_old=not same, copy_photos=bool(v["photos"]) and not same)
         return render_add(request, conn, form, [])
 
     @app.get("/them/ma")
@@ -237,26 +340,26 @@ def create_app(db_path=None, photos_root=None):
             return {"error": str(e)}
 
     @app.post("/them/doc-nhanh")
-    def quick_read(text: str = Form(""), conn=Depends(get_conn)):
+    def quick_read(request: Request, text: str = Form(""), conn=Depends(get_conn)):
         """The quick-entry line read into form values (nothing is saved)."""
-        return quick.parse(conn, text)
+        return quick.parse(conn, text, allow_price=is_admin(request))
 
     @app.post("/them")
     def add_submit(request: Request, style: str = Form(""), pot_type: str = Form(""), maker: str = Form(""),
                    flower_code: list[str] = Form([]), flower_spikes: list[str] = Form([]),
-                   flower_plants: list[str] = Form([]), retail_price: str = Form(""),
-                   wholesale_price: str = Form(""), note: str = Form(""),
+                   flower_plants: list[str] = Form([]), pot_price: str = Form(""), note: str = Form(""),
                    photos: list[UploadFile] = File([]), internal: list[int] = Form([]), main: int = Form(0),
                    from_id: int = Form(0), hide_old: str = Form(""), copy_photos: str = Form(""),
                    position: list[str] = Form([]), logo_mode: list[str] = Form([]), logo_pos: list[str] = Form([]),
                    conn=Depends(get_conn)):
         flowers, errors = entry.parse_flowers(flower_code, flower_spikes, flower_plants)
-        retail, e1 = entry.parse_int(retail_price, "Giá lẻ")
-        wholesale, e2 = entry.parse_int(wholesale_price, "Giá sỉ")
-        errors += [e for e in (e1, e2) if e]
+        if not is_admin(request):                            # only the admin types prices
+            pot_price = ""
+        pot, e1 = entry.parse_int(pot_price, "Giá chậu")
+        errors += [e for e in (e1,) if e]
         if not style:
             errors.append("Chọn kiểu trồng")
-        form = {"style": style, "pot": pot_type, "maker": maker, "retail": retail_price, "wholesale": wholesale_price, "note": note,
+        form = {"style": style, "pot": pot_type, "maker": maker, "pot_price": pot_price, "note": note,
                 "flowers": list(zip(flower_code, flower_spikes, flower_plants)) or [("", "1", "")],
                 "from_id": from_id, "hide_old": bool(hide_old), "copy_photos": bool(copy_photos)}
         old = search.edit_view(conn, from_id) if from_id else None
@@ -268,8 +371,8 @@ def create_app(db_path=None, photos_root=None):
             if errors:                                       # nothing is created when anything is wrong
                 return render_add(request, conn, form, errors, 422)
             try:
-                pid, _ = db.create_arrangement(conn, flowers, style, pot_type=pot_type or None, retail_price=retail,
-                                               wholesale_price=wholesale, note=note.strip() or None, maker=maker or None)
+                pid, _ = db.create_arrangement(conn, flowers, style, pot_type=pot_type or None, pot_price=pot,
+                                               note=note.strip() or None, maker=maker or None)
             except ValueError as e:                          # tampered values: unknown style or pot type
                 return render_add(request, conn, form, [str(e)], 422)
             if old and copy_photos:                          # reuse the old photos: re-stamped with the new code
@@ -282,14 +385,14 @@ def create_app(db_path=None, photos_root=None):
                                          logo_position=ph["logo_position"])
             if old and hide_old:
                 db.set_hidden(conn, from_id)
-                db.log_change(conn, from_id, "hidden", 0, 1, request.client.host if request.client else None)
+                db.log_change(conn, from_id, "hidden", 0, 1, *who(request))
             for i in sorted(range(len(saved)), key=lambda i: (i != main, i)):   # chosen main photo becomes _1
                 path, name = saved[i]
                 flag = 0 if i in internal else None          # None = collection default (sendable and postable)
                 images.add_photo(conn, pid, path, photos_root, shareable=flag, postable=flag, old_filename=name,
                                  stamp_position=pick(position, i), logo=pick(logo_mode, i, images.LOGO_MODES),
                                  logo_position=pick(logo_pos, i, images.LOGO_POSITIONS))
-        return RedirectResponse(f"/p/{pid}", status_code=303)
+        return RedirectResponse(f"/p/{pid}?moi=1", status_code=303)
 
     # --- edit an existing product ---------------------------------------------
 
@@ -300,8 +403,8 @@ def create_app(db_path=None, photos_root=None):
         return templates.TemplateResponse(request, "edit.html", {
             "v": v, "opts": search.filter_options(conn), "errors": errors or [], "saved": saved,
             "default_position": default_position(conn), "logo": logo_context(conn),
-            "admin": auth.is_admin(conn, request), "history": db.change_history(conn, pid),
-            "f": form or {"pot": v["pot_type"], "maker": v["maker"], "retail": _money(v["retail"]), "wholesale": _money(v["wholesale"]),
+            "admin": is_admin(request), "history": db.change_history(conn, pid),
+            "f": form or {"pot": v["pot_type"], "maker": v["maker"], "pot_price": _money(v["pot_price"]),
                           "note": v["note"], "hide": v["hidden"]}}, status_code=status)
 
     @app.get("/p/{pid}/sua")
@@ -317,8 +420,8 @@ def create_app(db_path=None, photos_root=None):
         return FileResponse(photos_root / rel, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
     @app.post("/p/{pid}/sua")
-    def edit_submit(request: Request, pid: int, pot_type: str = Form(""), maker: str = Form(""), retail_price: str = Form(""),
-                    wholesale_price: str = Form(""), note: str = Form(""), hide: str = Form(""), version: str = Form(""),
+    def edit_submit(request: Request, pid: int, pot_type: str = Form(""), maker: str = Form(""), pot_price: str = Form(""),
+                    note: str = Form(""), hide: str = Form(""), version: str = Form(""),
                     tag: list[str] = Form([]), new_tag: str = Form(""), photo_id: list[int] = Form([]), internal: list[int] = Form([]), delete: list[int] = Form([]),
                     main: int = Form(0), photos: list[UploadFile] = File([]), new_internal: list[int] = Form([]),
                     position_existing: list[str] = Form([]), new_position: list[str] = Form([]),
@@ -330,33 +433,36 @@ def create_app(db_path=None, photos_root=None):
         if version != v["version"]:                          # someone saved after this page was opened: show theirs, change nothing
             return render_edit(request, conn, pid, ["Mẫu vừa được người khác sửa. Đã hiện giá trị mới nhất, hãy kiểm tra rồi lưu lại."],
                                status=409)
-        admin = auth.is_admin(conn, request)                 # only the owner hides a product or deletes photos
-        ip = request.client.host if request.client else None
+        admin = is_admin(request)                            # only the admin hides a product, deletes photos or changes the pot price
+        ip = who(request)
         hidden = bool(hide) if admin else v["hidden"]
         delete = delete if admin else []
-        retail, e1 = entry.parse_int(retail_price, "Giá lẻ")
-        wholesale, e2 = entry.parse_int(wholesale_price, "Giá sỉ")
-        errors = [e for e in (e1, e2) if e]
-        form = {"pot": pot_type, "maker": maker, "retail": retail_price, "wholesale": wholesale_price, "note": note, "hide": hidden}
+        if admin:
+            pot, e1 = entry.parse_int(pot_price, "Giá chậu")
+        else:
+            pot, e1 = v["pot_price"], None
+            pot_price = _money(pot)
+        errors = [e for e in (e1,) if e]
+        form = {"pot": pot_type, "maker": maker, "pot_price": pot_price, "note": note, "hide": hidden}
         with tempfile.TemporaryDirectory() as tmp:
             saved, upload_errors = entry.save_uploads([f for f in photos if f.filename], tmp)
             errors += upload_errors
             if errors:                                       # nothing is changed when anything is wrong
                 return render_edit(request, conn, pid, errors, form, status=422)
             try:
-                db.update_product(conn, pid, pot_type=pot_type or None, retail_price=retail, wholesale_price=wholesale,
+                db.update_product(conn, pid, pot_type=pot_type or None, pot_price=pot,
                                   note=note.strip() or None, hidden=hidden, maker=maker or None)
             except ValueError as e:
                 return render_edit(request, conn, pid, [str(e)], form, status=422)
-            old = {"pot_type": v["pot_type"], "maker": v["maker"], "retail": v["retail"], "wholesale": v["wholesale"], "note": v["note"],
+            old = {"pot_type": v["pot_type"], "maker": v["maker"], "pot_price": v["pot_price"], "note": v["note"],
                    "hidden": int(v["hidden"])}
-            new = {"pot_type": pot_type, "maker": maker, "retail": retail, "wholesale": wholesale, "note": note.strip(), "hidden": int(hidden)}
+            new = {"pot_type": pot_type, "maker": maker, "pot_price": pot, "note": note.strip(), "hidden": int(hidden)}
             for k in new:
                 if new[k] != old[k]:
-                    db.log_change(conn, pid, k, old[k], new[k], ip)
+                    db.log_change(conn, pid, k, old[k], new[k], *ip)
             old_tags, new_tags = db.set_tags(conn, pid, tag, new_tag)
             if old_tags != new_tags:
-                db.log_change(conn, pid, "tags", ", ".join(old_tags), ", ".join(new_tags), ip)
+                db.log_change(conn, pid, "tags", ", ".join(old_tags), ", ".join(new_tags), *ip)
             problems = []                                    # a photo that fails must not stop the rest (price etc. are already saved)
 
             def attempt(label, fn, *a, **kw):
@@ -377,7 +483,7 @@ def create_app(db_path=None, photos_root=None):
                             logo_position=pick(logo_pos_existing, i, images.LOGO_POSITIONS))
             for ph in delete:
                 if ph in mine and attempt(mine[ph], images.delete_photo, conn, photos_root, ph):
-                    db.log_change(conn, pid, "delete_photo", mine[ph], None, ip)
+                    db.log_change(conn, pid, "delete_photo", mine[ph], None, *ip)
             if main in mine and main not in delete:
                 attempt(mine[main], images.make_main, conn, photos_root, main)
             for i, (path, name) in enumerate(saved):
@@ -385,7 +491,7 @@ def create_app(db_path=None, photos_root=None):
                 if attempt(name, images.add_photo, conn, pid, path, photos_root, shareable=flag, postable=flag, old_filename=name,
                            stamp_position=pick(new_position, i), logo=pick(new_logo, i, images.LOGO_MODES),
                            logo_position=pick(new_logo_pos, i, images.LOGO_POSITIONS)):
-                    db.log_change(conn, pid, "add_photo", None, name, ip)
+                    db.log_change(conn, pid, "add_photo", None, name, *ip)
         if problems:
             return render_edit(request, conn, pid, ["Đã lưu phần còn lại, nhưng có ảnh chưa xử lý được:"] + problems)
         return RedirectResponse(f"/p/{pid}/sua?saved=1", status_code=303)
@@ -416,13 +522,15 @@ def create_app(db_path=None, photos_root=None):
 
     @app.post("/danh-muc")
     def catalog_save(request: Request, kind: str = Form(...), code: list[str] = Form([]), name: list[str] = Form([]),
-                     active: list[str] = Form([]), new_code: str = Form(""), new_name: str = Form(""),
-                     conn=Depends(get_conn)):
+                     active: list[str] = Form([]), price: list[str] = Form([]), new_code: str = Form(""), new_name: str = Form(""),
+                     new_price: str = Form(""), conn=Depends(get_conn)):
         if kind not in catalog.KINDS:
             raise HTTPException(404)
-        errors = catalog.save(conn, kind, [(c, n, c in active) for c, n in zip(code, name)], new_code, new_name)
+        prices = dict(zip(code, price)) if kind == "style" and len(price) == len(code) else None
+        errors = catalog.save(conn, kind, [(c, n, c in active) for c, n in zip(code, name)], new_code, new_name,
+                              prices=prices, new_price=new_price)
         if errors:
-            return render_catalog(request, conn, {kind: errors}, typed={kind: (new_code, new_name)}, status=422)
+            return render_catalog(request, conn, {kind: errors}, typed={kind: (new_code, new_name, new_price)}, status=422)
         return RedirectResponse(f"/danh-muc?saved={kind}", status_code=303)
 
     # --- trash, bulk prices, CSV (owner pages) ----------------------------------------
@@ -456,25 +564,22 @@ def create_app(db_path=None, photos_root=None):
         return RedirectResponse(f"/thung-rac?saved=purged&n={images.purge_trash(photos_root)}", status_code=303)
 
     def price_rows(conn, ids, change=None):
-        """Visible products with their prices; `change` = {field: function(old) -> new} adds the new prices."""
+        """Visible products with their pot price; `change` = function(old) -> new adds the new price."""
         out = []
         for i, f in search.facts(conn, batch.parse_ids(ids)).items():
             r = f["row"]
             if r["hidden"]:
                 continue
-            row = {"id": i, "code": r["code"], "retail": r["retail_price"], "wholesale": r["wholesale_price"]}
-            for fld in ("retail", "wholesale"):
-                row[fld + "_s"] = search.vnd(row[fld]) if row[fld] is not None else "—"
-                new = change[fld](row[fld]) if change and fld in change else row[fld]
-                row["new_" + fld] = new
-                row["new_" + fld + "_s"] = (search.vnd(new) if new is not None else "—") if new != row[fld] else ""
-            out.append(row)
+            old = r["pot_price"]
+            new = change(old) if change else old
+            out.append({"id": i, "code": r["code"], "old": old, "old_s": pricing.money(old), "new": new,
+                        "new_s": pricing.money(new) if new != old else ""})
         return out
 
-    def render_bulk(request, conn, ids, *, mode="set", value="", fields=("retail",), errors=None, change=None, done=0, status=200):
+    def render_bulk(request, conn, ids, *, mode="set", value="", errors=None, change=None, done=0, status=200):
         rows = price_rows(conn, ids, change)
         return templates.TemplateResponse(request, "bulk_price.html", {
-            "rows": rows, "ids": ",".join(str(r["id"]) for r in rows), "mode": mode, "value": value, "fields": fields,
+            "rows": rows, "ids": ",".join(str(r["id"]) for r in rows), "mode": mode, "value": value,
             "errors": errors or [], "preview": change is not None and not errors, "done": done}, status_code=status)
 
     @app.get("/gia-hang-loat")
@@ -483,9 +588,8 @@ def create_app(db_path=None, photos_root=None):
 
     @app.post("/gia-hang-loat")
     def bulk_apply(request: Request, ids: str = Form(""), mode: str = Form("set"), value: str = Form(""),
-                   field: list[str] = Form([]), confirm: str = Form(""), conn=Depends(get_conn)):
-        fields = [f for f in ("retail", "wholesale") if f in field]
-        errors = [] if fields else ["Chọn giá lẻ hoặc giá sỉ"]
+                   confirm: str = Form(""), conn=Depends(get_conn)):
+        errors = []
         fn = None
         if mode == "pct":
             try:
@@ -502,18 +606,15 @@ def create_app(db_path=None, photos_root=None):
                 errors.append(e or "Nhập giá mới")
             fn = lambda old, new=new: new
         if errors:
-            return render_bulk(request, conn, ids, mode=mode, value=value, fields=fields, errors=errors, status=422)
-        change = {f: fn for f in fields}
+            return render_bulk(request, conn, ids, mode=mode, value=value, errors=errors, status=422)
         if not confirm:
-            return render_bulk(request, conn, ids, mode=mode, value=value, fields=fields, change=change)
-        ip = request.client.host if request.client else None
+            return render_bulk(request, conn, ids, mode=mode, value=value, change=fn)
         done = 0
-        for r in price_rows(conn, ids, change):
-            for f in fields:
-                if r["new_" + f] != r[f]:
-                    conn.execute(f"UPDATE product SET {f}_price = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (r["new_" + f], r["id"]))
-                    db.log_change(conn, r["id"], f, r[f], r["new_" + f], ip)
-                    done += 1
+        for r in price_rows(conn, ids, fn):
+            if r["new"] != r["old"]:
+                conn.execute("UPDATE product SET pot_price = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (r["new"], r["id"]))
+                db.log_change(conn, r["id"], "pot_price", r["old"], r["new"], *who(request))
+                done += 1
         return RedirectResponse(f"/gia-hang-loat?ids={ids}&done={done}", status_code=303)
 
     def table_query(params):
@@ -543,7 +644,7 @@ def create_app(db_path=None, photos_root=None):
         except ValueError:
             page = 1
         rows, total, plants = search.table(conn, sort=sort, page=page, **filters)
-        admin = auth.is_admin(conn, request)
+        admin = is_admin(request)
         keep = {k: v for k, v in raw.items() if v}                         # the filters, for the sort links and paging
         link = lambda **kw: "/bang?" + urlencode({**keep, "sort": sort, **kw})
         return templates.TemplateResponse(request, "table.html", {
@@ -551,13 +652,13 @@ def create_app(db_path=None, photos_root=None):
             "opts": search.filter_options(conn), "pages": max(1, -(-total // search.TABLE_PAGE)),
             "sort_link": lambda col: link(sort=("-" + col) if sort == col else col, page=1),
             "page_link": lambda n: link(page=n), "csv_link": "/xuat-csv?" + urlencode({**keep, "sort": sort}),
-            "active_filters": sum(1 for k, v in raw.items() if v and k != "q"), "local_date": local_date, "vnd": search.vnd,
+            "active_filters": sum(1 for k, v in raw.items() if v and k != "q"), "local_date": local_date, "money": pricing.money,
             "cols": TABLE_COLS})
 
     @app.post("/bang/sua")
     def table_edit(request: Request, pid: int = Form(...), field: str = Form(...), value: str = Form(""), conn=Depends(get_conn)):
-        """One cell of /bang saved on the spot: retail, wholesale (owner only) or note. Logged like the edit page."""
-        if field not in ("retail", "wholesale", "note") or (field == "wholesale" and not auth.is_admin(conn, request)):
+        """One cell of /bang saved on the spot: pot price (admin only) or note. Logged like the edit page."""
+        if field not in ("pot_price", "note") or (field == "pot_price" and not is_admin(request)):
             return JSONResponse({"error": "Không sửa được cột này"}, status_code=403)
         v = search.edit_view(conn, pid)
         if v is None or v["hidden"]:
@@ -567,13 +668,12 @@ def create_app(db_path=None, photos_root=None):
             if new and len(new) > 2000:
                 new, err = None, "Ghi chú quá dài"
         else:
-            new, err = entry.parse_int(value, "Giá lẻ" if field == "retail" else "Giá sỉ")
+            new, err = entry.parse_int(value, "Giá chậu")
         if err:
             return JSONResponse({"error": err}, status_code=422)
-        col = "note" if field == "note" else field + "_price"
         if (new or "") != (v[field] or ""):                  # edit_view gives "" for an empty note
-            conn.execute(f"UPDATE product SET {col} = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (new, pid))
-            db.log_change(conn, pid, field, v[field], new, request.client.host if request.client else None)
+            conn.execute(f"UPDATE product SET {field} = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (new, pid))
+            db.log_change(conn, pid, field, v[field], new, *who(request))
         return {"value": new}
 
     @app.get("/xuat-csv")
@@ -586,12 +686,12 @@ def create_app(db_path=None, photos_root=None):
         rows, _, _ = search.table(conn, sort=sort, page_size=None, **filters)
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["Mã", "Tên", "Hoa", "Màu", "Số cây", "Số vòi", "Kiểu trồng", "Loại chậu", "Thợ làm", "Giá lẻ", "Giá sỉ",
+        w.writerow(["Mã", "Tên", "Hoa", "Màu", "Số cây", "Số vòi", "Kiểu trồng", "Loại chậu", "Thợ làm",
                     "Số ảnh", "Thẻ", "Ghi chú", "Ngày tạo", "Trạng thái"])
         for r in rows:
             w.writerow([r["code"], r["name"], ", ".join(f"{t} x{p}" for t, p, _ in r["flowers"]),
                         ", ".join(dict.fromkeys(c for _, _, c in r["flowers"] if c)), r["plants"], r["spikes"], r["style"],
-                        r["pot"], r["maker"], r["retail"] or "", r["wholesale"] or "", r["photos"], ", ".join(r["tags"]), r["note"],
+                        r["pot"], r["maker"], r["photos"], ", ".join(r["tags"]), r["note"],
                         local_date(r["created"]), "Đã ẩn" if r["hidden"] else "Đang bán"])
         return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="kho-anh-{date.today():%Y-%m-%d}.csv"'})
@@ -601,8 +701,7 @@ def create_app(db_path=None, photos_root=None):
     @app.get("/gui-loat")
     def batch_page(request: Request, ids: str = "", anh: str = "chinh", conn=Depends(get_conn)):
         all_photos = anh == "tat-ca"
-        show_wholesale = conn.execute("SELECT price_visibility FROM collection WHERE code = 'lan'").fetchone()[0] == "all"
-        items, skipped = batch.collect(conn, batch.parse_ids(ids), all_photos=all_photos, show_wholesale=show_wholesale)
+        items, skipped = batch.collect(conn, batch.parse_ids(ids), all_photos=all_photos)
         return templates.TemplateResponse(request, "batch.html", {
             "items": items, "skipped": len(skipped), "text": batch.combined_text(items), "all_photos": all_photos,
             "ids": ",".join(str(it["id"]) for it in items),

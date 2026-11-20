@@ -3,23 +3,19 @@
 Rules enforced here (not in the templates):
 - hidden products never appear
 - only photos that may be sent to customers are returned (photo.shareable, else the collection default)
-- wholesale price only when the collection says price_visibility = 'all'
+- prices shown are internal: the pot price and the formula-based reference price (never in captions or the API)
 """
 import re
 from collections import defaultdict
 
-from app import db, layout, settings
+from app import db, layout, pricing, settings
 from app.db import fold
 
 PAGE_SIZE = 48
 SORTS = {"": "p.id DESC",
-         "gia-tang": "p.retail_price IS NULL, p.retail_price ASC, p.id DESC",      # no price: last
-         "gia-giam": "p.retail_price IS NULL, p.retail_price DESC, p.id DESC"}
+         "gia-tang": "p.pot_price IS NULL, p.pot_price ASC, p.id DESC",      # no pot price: last
+         "gia-giam": "p.pot_price IS NULL, p.pot_price DESC, p.id DESC"}
 SHAREABLE ="COALESCE(ph.shareable, c.default_shareable) = 1"
-
-
-def vnd(n):
-    return "Liên hệ" if n is None else f"{n:,}".replace(",", ".") + "đ"
 
 
 def flower_token(code, spikes):
@@ -92,9 +88,9 @@ def _filtered(*, q="", style="", flower="", pot_type="", price_min=None, price_m
         if n is not None:
             where.append(f"tot.{col} = ?"); args.append(n)
     if price_min is not None:
-        where.append("p.retail_price >= ?"); args.append(price_min)
+        where.append("p.pot_price >= ?"); args.append(price_min)
     if price_max is not None:
-        where.append("p.retail_price <= ?"); args.append(price_max)
+        where.append("p.pot_price <= ?"); args.append(price_max)
     for op, d in (">=", created_from), ("<=", created_to):         # dates are YYYY-MM-DD in local time (the DB stores UTC)
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d or ""):
             where.append(f"date(p.created_at, 'localtime') {op} ?"); args.append(d)
@@ -104,18 +100,21 @@ def _filtered(*, q="", style="", flower="", pot_type="", price_min=None, price_m
 
 
 def search(conn, *, page=1, show_hidden=False, sort="", **filters):
-    """Returns (items, total). Each item: id, code, name, price, photo (main photo_code or None), hidden.
+    """Returns (items, total). Each item: id, code, name, price (reference price text), photo (main photo_code or None), hidden.
     Hidden products are listed only with show_hidden (they never show a photo). Filters: see _filtered."""
     frm, args = _filtered(status="all" if show_hidden else "", **filters)
     total = conn.execute("SELECT COUNT(*) " + frm, args).fetchone()[0]
     rows = conn.execute(
-        "SELECT p.id, p.code, p.retail_price, p.hidden, s.name AS style_name, pt.name AS pot_name,"
+        "SELECT p.id, p.code, p.pot_price, s.price AS style_price, p.hidden, s.name AS style_name, pt.name AS pot_name,"
         f" (SELECT ph.photo_code FROM photo ph WHERE ph.product_id = p.id AND {SHAREABLE}"
         "  ORDER BY ph.photo_no LIMIT 1) AS photo " + frm +
         f" ORDER BY {SORTS.get(sort, SORTS[''])} LIMIT ? OFFSET ?", args + [PAGE_SIZE, (max(page, 1) - 1) * PAGE_SIZE]).fetchall()
     flowers = _flowers_by_product(conn, [r["id"] for r in rows])
+    formula = pricing.formula(conn)
     items = [{"id": r["id"], "code": r["code"], "photo": None if r["hidden"] else r["photo"],
-              "hidden": bool(r["hidden"]), "price": vnd(r["retail_price"]),
+              "hidden": bool(r["hidden"]),
+              "price": pricing.money(pricing.compute(formula, pot_price=r["pot_price"], style_price=r["style_price"],
+                                                     flowers=flowers[r["id"]])),
               "name": display_name(r["style_name"], flowers[r["id"]], r["pot_name"])} for r in rows]
     return items, total
 
@@ -126,7 +125,7 @@ TABLE_SORTS = {
     "color": "(SELECT fc.name FROM product_flower f JOIN category fc ON fc.kind = 'flower' AND fc.code = f.flower_code"
              " WHERE f.product_id = p.id ORDER BY f.position LIMIT 1)",
     "plants": "tot.plants", "spikes": "tot.spikes", "style": "s.name", "pot": "pt.name", "maker": "mk.name",
-    "retail": "p.retail_price", "wholesale": "p.wholesale_price",
+    "pot_price": "p.pot_price",
     "photos": "(SELECT COUNT(*) FROM photo ph WHERE ph.product_id = p.id)",
     "created": "p.created_at", "updated": "COALESCE(p.updated_at, p.created_at)", "hidden": "p.hidden",
 }
@@ -135,7 +134,7 @@ TABLE_PAGE = 200
 
 def table(conn, *, sort="-created", page=1, page_size=TABLE_PAGE, **filters):
     """Rows for the internal table /bang: (rows, total products, total plants). page_size=None = every row (CSV).
-    Each row: id, code, flowers [(token, plants, colour)], plants, spikes, style, pot, maker, retail, wholesale,
+    Each row: id, code, flowers [(token, plants, colour)], plants, spikes, style, pot, maker, ref (reference price), pot_price,
     photos, tags, note, created, updated (UTC text), hidden."""
     frm, args = _filtered(**filters)
     total, plants = conn.execute("SELECT COUNT(*), COALESCE(SUM(tot.plants), 0) " + frm, args).fetchone()
@@ -161,7 +160,7 @@ def table(conn, *, sort="-created", page=1, page_size=TABLE_PAGE, **filters):
         rows.append({"id": i, "code": r["code"], "name": x["name"], "plants": x["plants"], "spikes": x["spikes"],
                      "flowers": [(flower_token(c, s), p, x["colors"].get(c, "")) for c, s, p in x["flowers"]],
                      "style": r["style_name"] or "", "pot": r["pot_name"] or "", "maker": r["maker_name"] or "",
-                     "retail": r["retail_price"], "wholesale": r["wholesale_price"], "photos": len(x["photos"]),
+                     "ref": x["ref_price"], "pot_price": r["pot_price"], "photos": len(x["photos"]),
                      "tags": tags[i], "note": r["note"] or "", "created": r["created_at"],
                      "updated": r["updated_at"] or r["created_at"], "hidden": bool(r["hidden"])})
     return rows, total, plants
@@ -170,7 +169,7 @@ def table(conn, *, sort="-created", page=1, page_size=TABLE_PAGE, **filters):
 def detail(conn, product_id):
     """One product for the detail page, or None if unknown or hidden."""
     r = conn.execute(
-        "SELECT p.id, p.code, p.retail_price, p.wholesale_price, p.note, c.price_visibility,"
+        "SELECT p.id, p.code, p.pot_price, p.note, s.price AS style_price,"
         " s.name AS style_name, pt.name AS pot_name, mk.name AS maker_name"
         " FROM product p JOIN collection c ON c.id = p.collection_id"
         " LEFT JOIN category mk ON mk.kind = 'maker' AND mk.code = p.maker"
@@ -186,12 +185,10 @@ def detail(conn, product_id):
         " ORDER BY ph.photo_no", (product_id,)).fetchall()
     photos = [x["photo_code"] for x in rows]
     name = display_name(r["style_name"], flowers, r["pot_name"])
-    price = vnd(r["retail_price"])
     f = facts(conn, [product_id])[product_id]
-    text = settings.caption(settings.get(conn, "caption_template"),
-                            caption_values(f, show_wholesale=r["price_visibility"] == "all"))
-    return {"id": r["id"], "code": r["code"], "name": name, "price": price, "note": r["note"],
-            "wholesale": vnd(r["wholesale_price"]) if r["price_visibility"] == "all" else None,
+    text = settings.caption(settings.get(conn, "caption_template"), caption_values(f))
+    return {"id": r["id"], "code": r["code"], "name": name, "note": r["note"],
+            "ref_price": pricing.money(f["ref_price"]), "pot_price": pricing.money(r["pot_price"]),
             "maker": r["maker_name"] or "",
             "flowers": [{"token": flower_token(c, s), "spikes": s, "plants": p, "color": f["colors"].get(c, "")} for c, s, p in flowers],
             "plants": sum(p for _, _, p in flowers), "spikes": sum(s * p for _, s, p in flowers),
@@ -228,7 +225,7 @@ def photo_file(conn, photo_code, size, *, product_id=None):
 def edit_view(conn, product_id):
     """Everything the edit page shows, hidden products and internal photos included. None if unknown."""
     r = conn.execute(
-        "SELECT p.id, p.code, p.style, p.pot_type, p.maker, p.retail_price, p.wholesale_price, p.note, p.hidden, p.updated_at,"
+        "SELECT p.id, p.code, p.style, p.pot_type, p.maker, p.pot_price, p.note, p.hidden, p.updated_at,"
         " s.name AS style_name, pt.name AS pot_name, mk.name AS maker_name"
         " FROM product p LEFT JOIN category mk ON mk.kind = 'maker' AND mk.code = p.maker LEFT JOIN category s  ON s.kind = 'style'    AND s.code  = p.style"
         " LEFT JOIN category pt ON pt.kind = 'pot_type' AND pt.code = p.pot_type WHERE p.id = ?",
@@ -246,7 +243,7 @@ def edit_view(conn, product_id):
         " JOIN product p ON p.id = ph.product_id JOIN collection c ON c.id = p.collection_id"
         " WHERE ph.product_id = ? ORDER BY ph.photo_no", (product_id,))]
     return {"id": r["id"], "code": r["code"], "style": r["style"], "style_name": r["style_name"],
-            "pot_type": r["pot_type"] or "", "pot_name": r["pot_name"], "maker": r["maker"] or "", "maker_name": r["maker_name"], "retail": r["retail_price"], "wholesale": r["wholesale_price"],
+            "pot_type": r["pot_type"] or "", "pot_name": r["pot_name"], "maker": r["maker"] or "", "maker_name": r["maker_name"], "pot_price": r["pot_price"],
             "note": r["note"] or "", "hidden": bool(r["hidden"]), "version": r["updated_at"] or "", "tags": [c for c, _ in db.product_tags(conn, product_id)],
             "name": display_name(r["style_name"], flowers, r["pot_name"]),
             "flowers": [{"token": flower_token(c, sp), "code": c, "spikes": sp, "plants": p} for c, sp, p in flowers],
@@ -261,7 +258,7 @@ def facts(conn, ids):
         return {}
     q = ",".join("?" * len(ids))
     rows = {r["id"]: r for r in conn.execute(
-        "SELECT p.*, s.name AS style_name, pt.name AS pot_name, mk.name AS maker_name, c.price_visibility"
+        "SELECT p.*, s.name AS style_name, pt.name AS pot_name, mk.name AS maker_name, s.price AS style_price"
         " FROM product p JOIN collection c ON c.id = p.collection_id"
         " LEFT JOIN category mk ON mk.kind = 'maker' AND mk.code = p.maker"
         " LEFT JOIN category s  ON s.kind = 'style'    AND s.code  = p.style"
@@ -277,6 +274,7 @@ def facts(conn, ids):
         photos[ph["product_id"]].append({"code": ph["photo_code"], "no": ph["photo_no"], "internal": bool(ph["internal"]),
                                          "stamped_path": ph["stamped_path"], "thumb_path": ph["thumb_path"],
                                          "width": ph["width_px"], "height": ph["height_px"]})
+    formula = pricing.formula(conn)
     out = {}
     for i in ids:
         r = rows.get(i)
@@ -285,16 +283,15 @@ def facts(conn, ids):
         fl = flowers[i]
         out[i] = {"row": r, "flowers": fl, "photos": photos[i], "colors": colors,
                   "name": display_name(r["style_name"], fl, r["pot_name"]),
+                  "ref_price": pricing.compute(formula, pot_price=r["pot_price"], style_price=r["style_price"], flowers=fl),
                   "plants": sum(p for _, _, p in fl), "spikes": sum(s * p for _, s, p in fl)}
     return out
 
 
-def caption_values(f, *, show_price=True, show_wholesale=False):
-    """Values for settings.caption() from one facts() entry."""
+def caption_values(f):
+    """Values for settings.caption() from one facts() entry. No prices: those stay inside the shop."""
     r = f["row"]
     return {"code": r["code"], "name": f["name"],
-            "price": vnd(r["retail_price"]) if show_price else "Liên hệ",
-            "wholesale": vnd(r["wholesale_price"]) if show_wholesale and r["wholesale_price"] is not None else "",
             "flowers": ", ".join(f"{flower_token(c, s)} ×{p}" for c, s, p in f["flowers"]),
             "plants": f["plants"], "spikes": f["spikes"], "style": r["style_name"] or "",
             "pot": r["pot_name"] or "", "note": r["note"] or ""}

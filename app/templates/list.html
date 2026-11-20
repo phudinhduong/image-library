@@ -18,9 +18,9 @@
           <select name="pot"><option value="">Tất cả</option>
             {% for code, name in opts.pot_types %}<option value="{{ code }}" {% if f.pot == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
           </select></label>
-        <label>Giá từ (đ)
+        <label>Giá chậu từ (đ)
           <input name="pmin" inputmode="numeric" value="{{ f.pmin }}" placeholder="0"></label>
-        <label>Giá đến (đ)
+        <label>Giá chậu đến (đ)
           <input name="pmax" inputmode="numeric" value="{{ f.pmax }}" placeholder="không giới hạn"></label>
         <label>Thợ làm
           <select name="maker"><option value="">Tất cả</option>
@@ -49,8 +49,8 @@
     <p class="count">{{ total }} mẫu
       <select name="sort" form="search" aria-label="Sắp xếp" onchange="this.form.requestSubmit()">
         <option value="">Mới nhất</option>
-        <option value="gia-tang" {% if sort == 'gia-tang' %}selected{% endif %}>Giá tăng dần</option>
-        <option value="gia-giam" {% if sort == 'gia-giam' %}selected{% endif %}>Giá giảm dần</option>
+        <option value="gia-tang" {% if sort == 'gia-tang' %}selected{% endif %}>Giá chậu tăng dần</option>
+        <option value="gia-giam" {% if sort == 'gia-giam' %}selected{% endif %}>Giá chậu giảm dần</option>
       </select></p>
     {% if items %}
     <ul class="grid">

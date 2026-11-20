@@ -45,7 +45,7 @@
     if (td.classList.contains('editing')) return;
     const note = td.dataset.col === 'note';
     const inp = Object.assign(document.createElement('input'), { value: first ?? td.dataset.raw, inputMode: note ? 'text' : 'numeric' });
-    inp.setAttribute('aria-label', note ? 'Ghi chú' : td.dataset.col === 'retail' ? 'Giá lẻ' : 'Giá sỉ');
+    inp.setAttribute('aria-label', note ? 'Ghi chú' : 'Giá chậu');
     td.classList.add('editing');
     td.replaceChildren(inp);
     inp.focus();

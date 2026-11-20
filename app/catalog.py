@@ -7,6 +7,7 @@ Messages are shown to staff, so they are in Vietnamese.
 import re
 
 from app.db import transaction
+from app.entry import parse_int
 
 # kind -> (title, product column that uses it, hint)
 KINDS = {
@@ -33,12 +34,13 @@ def listing(conn, kind):
     used = ("(SELECT COUNT(DISTINCT f.product_id) FROM product_flower f WHERE f.flower_code = c.code)" if col is None
             else f"(SELECT COUNT(*) FROM product p WHERE p.{col} = c.code)")
     return [dict(r) for r in conn.execute(
-        f"SELECT c.code, c.name, c.active, {used} AS used"
+        f"SELECT c.code, c.name, c.active, c.price, {used} AS used"
         " FROM category c WHERE c.kind = ? ORDER BY c.sort_order, c.code", (kind,))]
 
 
-def save(conn, kind, rows, new_code="", new_name=""):
+def save(conn, kind, rows, new_code="", new_name="", *, prices=None, new_price=""):
     """rows = [(code, name, active)] for existing values. Optionally adds one new value.
+    prices = {code: text} (style only) sets the price of one unit of that planting style; '' clears it.
     Nothing is written when anything is wrong. Returns a list of error messages (empty = saved)."""
     title = KINDS[kind][0]
     known = {r["code"]: r for r in listing(conn, kind)}
@@ -59,6 +61,16 @@ def save(conn, kind, rows, new_code="", new_name=""):
             errors.append(f"Mã {new_code} đã có ({known[new_code]['name']})")
         if not new_name and kind != "flower":
             errors.append("Nhập tên cho giá trị mới")
+    price_of, new_price_n = {}, None
+    if kind == "style":
+        for code, text in (prices or {}).items():
+            n, e = parse_int(text, f"Giá kiểu {code}")
+            price_of[code] = n
+            if e:
+                errors.append(e)
+        new_price_n, e = parse_int(new_price, "Giá kiểu mới")
+        if e:
+            errors.append(e)
     if kind == "style":
         state = {code: bool(r["active"]) for code, r in known.items()}      # rows not submitted keep their state
         state.update({c: a for c, _, a in updates})
@@ -70,8 +82,10 @@ def save(conn, kind, rows, new_code="", new_name=""):
         for code, name, active in updates:
             conn.execute("UPDATE category SET name = ?, active = ? WHERE kind = ? AND code = ?",
                          (name, int(active), kind, code))
+            if code in price_of:
+                conn.execute("UPDATE category SET price = ? WHERE kind = ? AND code = ?", (price_of[code], kind, code))
         if adding:
             nxt = conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM category WHERE kind = ?", (kind,)).fetchone()[0]
-            conn.execute("INSERT INTO category (kind, code, name, sort_order) VALUES (?,?,?,?)",
-                         (kind, new_code, new_name, nxt))
+            conn.execute("INSERT INTO category (kind, code, name, sort_order, price) VALUES (?,?,?,?,?)",
+                         (kind, new_code, new_name, nxt, new_price_n))
     return []

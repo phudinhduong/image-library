@@ -30,8 +30,8 @@ class Parse(unittest.TestCase):
         self.assertEqual(entry.parse_int("1.500.000đ", "x"), (1500000, None))
         self.assertEqual(entry.parse_int("2 000 VND", "x"), (2000, None))
         self.assertEqual(entry.parse_int(" ", "x"), (None, None))
-        self.assertIsNotNone(entry.parse_int("-5", "Giá lẻ")[1])
-        self.assertIsNotNone(entry.parse_int("abc", "Giá lẻ")[1])
+        self.assertIsNotNone(entry.parse_int("-5", "Giá chậu")[1])
+        self.assertIsNotNone(entry.parse_int("abc", "Giá chậu")[1])
 
 
 class AddScreen(unittest.TestCase):
@@ -49,7 +49,7 @@ class AddScreen(unittest.TestCase):
 
     def post(self, files=(), **over):
         data = {"style": "LL", "pot_type": "GS", "flower_code": ["v3"], "flower_spikes": ["1"], "flower_plants": ["3"],
-                "retail_price": "1.500.000", "wholesale_price": "", "note": "chậu sóng"}
+                "pot_price": "1.500.000", "note": "chậu sóng"}
         data.update(over)
         return self.client.post("/them", data=data, files=[("photos", f) for f in files], follow_redirects=False)
 
@@ -74,8 +74,8 @@ class AddScreen(unittest.TestCase):
         a, b = ("a.jpg", jpeg("red"), "image/jpeg"), ("b.jpg", jpeg("blue"), "image/jpeg")
         r = self.post(files=[a, b], main="1", internal=["0"])                  # b is main, a is internal-only
         self.assertEqual(r.status_code, 303)
-        row = self.conn.execute("SELECT id, code, style, pot_type, retail_price, note FROM product").fetchone()
-        self.assertEqual(r.headers["location"], f"/p/{row['id']}")
+        row = self.conn.execute("SELECT id, code, style, pot_type, pot_price, note FROM product").fetchone()
+        self.assertEqual(r.headers["location"], f"/p/{row['id']}?moi=1")
         self.assertEqual(tuple(row)[1:], ("V3-9-LL-01", "LL", "GS", 1500000, "chậu sóng"))
         photos = {p["photo_code"]: p for p in self.conn.execute("SELECT * FROM photo")}
         self.assertEqual(set(photos), {"V3-9-LL-01_1", "V3-9-LL-01_2"})
@@ -84,7 +84,7 @@ class AddScreen(unittest.TestCase):
         self.assertEqual((photos["V3-9-LL-01_2"]["shareable"], photos["V3-9-LL-01_2"]["postable"]), (0, 0))
         for p in photos.values():
             self.assertTrue((self.photos / p["stamped_path"]).is_file())
-        page = self.client.get(f"/p/{row['id']}").text                          # staff view hides the internal one
+        page = self.client.get(f"/p/{row['id']}?moi=1").text                          # staff view hides the internal one
         self.assertIn("/img/V3-9-LL-01_1", page)
         self.assertNotIn("/img/V3-9-LL-01_2", page)
 
@@ -97,9 +97,9 @@ class AddScreen(unittest.TestCase):
         self.assertEqual(self.count("photo"), 0)
 
     def test_validation_errors_create_nothing_and_keep_input(self):
-        r = self.post(style="", flower_code=["V-3"], flower_plants=["3"], retail_price="abc")
+        r = self.post(style="", flower_code=["V-3"], flower_plants=["3"], pot_price="abc")
         self.assertEqual(r.status_code, 422)
-        for msg in ("Chọn kiểu trồng", "mã hoa chỉ gồm chữ và số", "Giá lẻ phải là số"):
+        for msg in ("Chọn kiểu trồng", "mã hoa chỉ gồm chữ và số", "Giá chậu phải là số"):
             self.assertIn(msg, r.text)
         self.assertIn("chậu sóng", r.text)                                              # the note is kept in the form
         self.assertEqual(self.count(), 0)
@@ -117,6 +117,14 @@ class AddScreen(unittest.TestCase):
         r = self.post(style="ZZ")
         self.assertEqual(r.status_code, 422)
         self.assertEqual(self.count(), 0)
+
+    def test_saved_banner_and_similar_copy(self):
+        self.post()
+        pid = self.conn.execute("SELECT id FROM product").fetchone()[0]
+        self.assertIn("Đã lưu", self.client.get(f"/p/{pid}?moi=1").text)
+        self.assertNotIn("Đã lưu", self.client.get(f"/p/{pid}").text)
+        page = self.client.get(f"/them?from={pid}&same=1").text
+        self.assertNotRegex(page, r'name="hide_old"[^>]*checked')
 
     def test_list_links_to_form(self):
         self.assertIn('href="/them"', self.client.get("/").text)

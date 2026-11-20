@@ -21,7 +21,7 @@ def add_pot_model(conn, code="BOM85"):
 class Migrate(unittest.TestCase):
     def test_idempotent_and_seeded(self):
         conn = fresh()
-        self.assertEqual(db.migrate(conn), 10)          # second run changes nothing
+        self.assertEqual(db.migrate(conn), 11)          # second run changes nothing
         self.assertEqual(conn.execute("SELECT qty_multiplier FROM collection WHERE code='lan'").fetchone()[0], 3)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM category WHERE kind='style'").fetchone()[0], 3)
 
@@ -53,7 +53,7 @@ class Arrangement(unittest.TestCase):
         self.assertEqual(self.code([("V3", 1, 15)]), "V3-45-TC-03")                    # ...its code is not reused
 
     def test_totals_and_flower_lines(self):
-        pid, _ = db.create_arrangement(self.conn, [("V3", 1, 5), ("A33", 2, 10)], "TT", pot_type="BT", retail_price=900000)
+        pid, _ = db.create_arrangement(self.conn, [("V3", 1, 5), ("A33", 2, 10)], "TT", pot_type="BT", pot_price=900000)
         self.assertEqual(tuple(self.conn.execute("SELECT plants, spikes FROM product_totals WHERE product_id=?", (pid,)).fetchone()), (15, 25))
         self.assertEqual([r[0] for r in self.conn.execute("SELECT flower_code FROM product_flower WHERE product_id=? ORDER BY position", (pid,))], ["V3", "A33"])
 
@@ -147,7 +147,7 @@ class Backup(unittest.TestCase):
         copy = sqlite3.connect(path)
         self.addCleanup(copy.close)
         self.assertEqual(copy.execute("SELECT code FROM product").fetchone()[0], "V3-9-TC-01")
-        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 10)
+        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 11)
 
     def test_same_day_replaces_and_old_copies_are_pruned(self):
         day = date(2026, 11, 1)

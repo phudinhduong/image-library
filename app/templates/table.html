@@ -21,8 +21,8 @@
           {% for code, name in opts.makers %}<option value="{{ code }}" {% if f.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
         <label>Thẻ<select name="tag"><option value="">Tất cả</option>
           {% for code, name in opts.tags %}<option value="{{ code }}" {% if f.tag == code %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-        <label>Giá lẻ từ (đ)<input name="pmin" inputmode="numeric" value="{{ f.pmin }}"></label>
-        <label>Giá lẻ đến (đ)<input name="pmax" inputmode="numeric" value="{{ f.pmax }}"></label>
+        <label>Giá chậu từ (đ)<input name="pmin" inputmode="numeric" value="{{ f.pmin }}"></label>
+        <label>Giá chậu đến (đ)<input name="pmax" inputmode="numeric" value="{{ f.pmax }}"></label>
         <label>Số cây<input name="plants" inputmode="numeric" value="{{ f.plants }}" placeholder="bất kỳ"></label>
         <label>Số vòi<input name="spikes" inputmode="numeric" value="{{ f.spikes }}" placeholder="bất kỳ"></label>
         <label>Tạo từ ngày<input type="date" name="dfrom" value="{{ f.dfrom }}"></label>
@@ -42,28 +42,28 @@
 
   <div class="count">Tìm thấy {{ total }} mẫu · {{ plants }} cây
     <details class="colpick" id="colpick"><summary>Cột</summary>
-      <div>{% for key, title, sortable, on in cols %}{% if key != 'wholesale' or admin %}
-        <label class="check"><input type="checkbox" data-col="{{ key }}" {% if on %}checked{% endif %}> {{ title }}</label>{% endif %}{% endfor %}</div>
+      <div>{% for key, title, sortable, on in cols %}
+        <label class="check"><input type="checkbox" data-col="{{ key }}" {% if on %}checked{% endif %}> {{ title }}</label>{% endfor %}</div>
     </details>
     {% if admin %}<a class="btn ghost" href="{{ csv_link }}">Xuất CSV</a>{% endif %}
   </div>
 
-  <p id="cellmsg" role="status">Bấm vào ô giá lẻ, giá sỉ hoặc ghi chú rồi Enter để sửa. Mũi tên để di chuyển, Esc để hủy.</p>
+  <p id="cellmsg" role="status">Bấm vào ô {% if admin %}giá chậu hoặc {% endif %}ghi chú rồi Enter để sửa. Mũi tên để di chuyển, Esc để hủy.</p>
   <div class="tablewrap">
   <table class="bang" id="bang">
     <thead><tr>
       <th class="pickcol"></th>
-      {% for key, title, sortable, on in cols %}{% if key != 'wholesale' or admin %}
+      {% for key, title, sortable, on in cols %}
       <th data-col="{{ key }}"{% if not on %} hidden{% endif %}>{% if sortable %}<a href="{{ sort_link(key) }}">{{ title }}{% if sort == key %} ▲{% elif sort == '-' + key %} ▼{% endif %}</a>{% else %}{{ title }}{% endif %}</th>
-      {% endif %}{% endfor %}
+      {% endfor %}
     </tr></thead>
     <tbody>
       {% for r in rows %}
       <tr{% if r.hidden %} class="is-hidden"{% endif %}>
         <td class="pickcol">{% if not r.hidden %}<input type="checkbox" data-pick="{{ r.id }}" aria-label="Chọn {{ r.code }}">{% endif %}</td>
-        {% for key, title, sortable, on in cols %}{% if key != 'wholesale' or admin %}
-        {%- set raw = r.retail if key == 'retail' else r.wholesale if key == 'wholesale' else r.note if key == 'note' else none -%}
-        <td data-col="{{ key }}"{% if not on %} hidden{% endif %}{% if key in ('retail', 'wholesale', 'note') and not r.hidden %} class="edit" tabindex="0" data-pid="{{ r.id }}" data-raw="{{ raw if raw is not none else '' }}" title="Enter để sửa"{% endif %}>
+        {% for key, title, sortable, on in cols %}
+        {%- set raw = r.pot_price if key == 'pot_price' else r.note if key == 'note' else none -%}
+        <td data-col="{{ key }}"{% if not on %} hidden{% endif %}{% if (key == 'note' or (key == 'pot_price' and admin)) and not r.hidden %} class="edit" tabindex="0" data-pid="{{ r.id }}" data-raw="{{ raw if raw is not none else '' }}" title="Enter để sửa"{% endif %}>
           {%- if key == 'code' %}<a href="/p/{{ r.id }}{% if r.hidden %}/sua{% endif %}">{{ r.code }}</a>
           {%- elif key == 'flower' %}{% for t, p, c in r.flowers %}{{ t }} ×{{ p }}{% if c %} ({{ c }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
           {%- elif key == 'color' %}{% set cs = [] %}{% for t, p, c in r.flowers %}{% if c and c not in cs %}{% set _ = cs.append(c) %}{% endif %}{% endfor %}{{ cs | join(', ') }}
@@ -72,8 +72,8 @@
           {%- elif key == 'style' %}{{ r.style }}
           {%- elif key == 'pot' %}{{ r.pot }}
           {%- elif key == 'maker' %}{{ r.maker }}
-          {%- elif key == 'retail' %}{{ ('{:,}'.format(r.retail)).replace(',', '.') if r.retail is not none else '' }}
-          {%- elif key == 'wholesale' %}{{ ('{:,}'.format(r.wholesale)).replace(',', '.') if r.wholesale is not none else '' }}
+          {%- elif key == 'ref' %}{{ money(r.ref) }}
+          {%- elif key == 'pot_price' %}{{ ('{:,}'.format(r.pot_price)).replace(',', '.') if r.pot_price is not none else '' }}
           {%- elif key == 'photos' %}{% if r.photos %}{{ r.photos }}{% else %}<span class="bad">0</span>{% endif %}
           {%- elif key == 'tags' %}{{ r.tags | join(', ') }}
           {%- elif key == 'note' %}<span class="note" title="{{ r.note }}">{{ r.note | truncate(40) }}</span>
@@ -81,7 +81,7 @@
           {%- elif key == 'updated' %}{{ local_date(r.updated) }}
           {%- elif key == 'hidden' %}{{ 'Đã ẩn' if r.hidden else 'Đang bán' }}
           {%- endif %}</td>
-        {% endif %}{% endfor %}
+        {% endfor %}
       </tr>
       {% else %}
       <tr><td colspan="{{ cols | length + 1 }}" class="empty">Không có mẫu nào khớp.</td></tr>

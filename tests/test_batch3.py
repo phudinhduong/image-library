@@ -26,8 +26,8 @@ class Base(unittest.TestCase):
         self.client = TestClient(create_app(root / "kho.db", self.photos))
         self.conn = db.connect(root / "kho.db")
         self.addCleanup(self.conn.close)
-        self.a, self.ca = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_type="BT", retail_price=3000000, note="khai truong")
-        self.b, self.cb = db.create_arrangement(self.conn, [("HPT", 2, 5)], "TC", retail_price=1000000)
+        self.a, self.ca = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_type="BT", pot_price=3000000, note="khai truong")
+        self.b, self.cb = db.create_arrangement(self.conn, [("HPT", 2, 5)], "TC", pot_price=1000000)
         self.c, self.cc = db.create_arrangement(self.conn, [("A33", 1, 2)], "TT")      # no price
 
     def codes(self, **kw):
@@ -65,11 +65,11 @@ class Filters(Base):
 
 class BulkPriceAndCsv(Base):
     def post(self, **data):
-        data = {"ids": f"{self.a},{self.b},{self.c}", "mode": "pct", "value": "10", "field": ["retail"], **data}
+        data = {"ids": f"{self.a},{self.b},{self.c}", "mode": "pct", "value": "10", **data}
         return self.client.post("/gia-hang-loat", data=data, follow_redirects=False)
 
     def price(self, pid):
-        return self.conn.execute("SELECT retail_price FROM product WHERE id = ?", (pid,)).fetchone()[0]
+        return self.conn.execute("SELECT pot_price FROM product WHERE id = ?", (pid,)).fetchone()[0]
 
     def test_preview_changes_nothing(self):
         r = self.post()
@@ -86,7 +86,6 @@ class BulkPriceAndCsv(Base):
         self.post(mode="set", value="1.500.000", confirm="1")
         self.assertEqual((self.price(self.a), self.price(self.c)), (1500000, 1500000))
         self.assertEqual(self.post(value="abc").status_code, 422)
-        self.assertEqual(self.post(field=[]).status_code, 422)
 
     def test_csv_has_header_bom_and_rows(self):
         r = self.client.get("/xuat-csv")

@@ -97,7 +97,7 @@ figcaption { color: var(--muted); font-size: 14px; padding-top: 4px; }
 .money { position: relative; }
 .money input { padding-right: 32px; font-variant-numeric: tabular-nums; }
 .money span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-.ferr { color: var(--price); font-size: 14px; font-weight: 600; margin: 2px 0 0; }
+.ferr, .serr { color: var(--price); font-size: 14px; font-weight: 600; margin: 2px 0 0; }
 [aria-invalid=true] { border-color: var(--price); box-shadow: inset 3px 0 0 var(--price); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .chip { border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; font-size: 14px; background: var(--bg); }
@@ -146,8 +146,8 @@ code { font-size: 90%; }
 .brand { display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 700; white-space: nowrap; }
 .brand .mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-weight: 800; }
 .brand-text { display: none; }
-.site nav { display: flex; gap: 2px; }
-.site nav a { padding: 8px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 15px; font-weight: 600; white-space: nowrap; min-height: 40px; display: inline-flex; align-items: center; }
+.site nav { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }   /* narrow phones: the menu scrolls, not the page */
+.site nav a { padding: 8px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 15px; font-weight: 600; white-space: nowrap; min-height: 40px; display: inline-flex; align-items: center; }
 .site nav a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .site nav a:hover { color: var(--text); }
 .long { display: none; }
@@ -296,8 +296,6 @@ pre.preview { white-space: pre-wrap; background: var(--bg); border: 1px solid va
 .seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 
 /* quick entry box (add page) and the internal table (/bang) */
-.quick { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 12px; margin: 12px 0; background: var(--card); }
-.quick code { background: var(--line); border-radius: 4px; padding: 0 4px; }
 .tablepage { max-width: none; }
 .tablepage h1 { font-size: 22px; margin: 16px 0 8px; }
 .tablepage .count { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
@@ -328,3 +326,36 @@ table.bang td.saved { animation: savedflash 1s; }
 #cellmsg.err { color: var(--price); font-weight: 600; }
 table.bang td[data-col="flower"] { white-space: normal; min-width: 160px; }
 .pager { display: flex; gap: 14px; justify-content: center; margin: 14px 0; }
+
+/* add page: button groups, sticky save bar, collapsed quick entry and photo options */
+.addform .grp { margin: 12px 0; }
+.addform .lbl { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+.choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice button { min-height: 44px; padding: 0 14px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font-weight: 500; }
+.choice button[aria-pressed=true] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.fl > .fwarn { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--price); }
+.fl > .fwarn::before { content: "⚠ "; }
+.savebar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 12px; align-items: center; justify-content: space-between;
+           background: var(--bg); border-top: 1px solid var(--line); padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); margin-top: 12px; }
+.savebar .codeout { font-weight: 700; overflow-wrap: anywhere; }
+.savebar .codeout.bad { font-weight: 400; color: var(--muted); font-size: 14px; }
+.savebar .primary { width: auto; flex: none; margin: 0; padding: 0 28px; }
+.savebar .primary:disabled { opacity: .7; }
+.photoopts { margin: 2px 0; }
+.photoopts summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+.okmsg .btn { margin-left: 8px; min-height: 36px; }
+/* add page, phone first: 16px inputs (iOS zooms into anything smaller), big photo button, entry-mode switch */
+.addform input, .addform select, .addform textarea { font-size: 16px; }
+.addform label.photobtn { display: flex; align-items: center; justify-content: center; min-height: 64px; margin: 8px 0;
+                          border: 2px dashed var(--accent); border-radius: 12px; color: var(--accent); font-size: 17px; font-weight: 600; cursor: pointer; }
+.addform label.photobtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.modes { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 8px; }
+.modes button { flex: 1; border-radius: 0; background: transparent; color: var(--muted); min-height: 44px; }
+.modes button[aria-pressed=true] { background: var(--accent); color: var(--accent-text); }
+.qwarn { margin: 6px 0; padding-left: 20px; font-size: 14px; color: var(--muted); }
+.addform code { background: var(--line); border-radius: 4px; padding: 0 4px; }
+
+/* who is logged in + logout */
+.whoami { display: flex; gap: .5rem; align-items: center; margin: 0 0 0 auto; }
+.whoami a { color: inherit; font-size: .9em; }

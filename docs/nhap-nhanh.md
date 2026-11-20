@@ -1,3 +1,5 @@
+> **Cập nhật 2026-11-20:** giá lẻ và giá sỉ đã bỏ, thay bằng giá chậu (chỉ admin nhập) và giá tham khảo theo công thức. Xem `docs/yeu-cau-dang-nhap-va-gia.md`. Các đoạn nói về giá lẻ, giá sỉ và `price_visibility` dưới đây là lịch sử thiết kế.
+
 # Nhập nhanh, thợ làm, màu hoa, bảng nội bộ
 
 > Trạng thái: **đã làm xong phần code (2026-11-18)**, chưa đưa lên server thật, chưa nối Javis (bước 5 và 6 mục 8). Câu hỏi mở ở mục 9 vẫn cần chủ trả lời; code đang dùng mặc định: mỗi mã hoa một màu, "bầu" = cây, tin không ảnh vẫn tạo được, bảng mở cho nhân viên.
@@ -8,7 +10,7 @@
 
 1. **Nhập nhanh.** Nhân viên chỉ gõ một dòng, ví dụ `242 - 4 bầu - tc - anh khanh`, là hệ thống tạo mẫu, cấp mã và chèn mã lên ảnh, giống như khi điền form `/them`. Dòng này nhập được qua hai đường:
    - **B. Qua Zalo:** nhân viên nhắn qua Pancake, Javis chuyển nguyên văn tin và ảnh tới API. **Server tự đọc tin**, Javis không tự đoán.
-   - **E. Trên web:** ô "Điền nhanh" ở đầu trang `/them`. Gõ dòng chữ thì form tự điền, nhân viên xem lại rồi bấm Lưu.
+   - **E. Trên web:** chế độ "Gõ 1 dòng" trong phần Tạo mã của `/them`. Gõ đến đâu form tự điền đến đó, nhân viên xem lại rồi bấm Lưu.
 2. **Thợ làm:** mỗi mẫu ghi người cắm.
 3. **Màu hoa:** mỗi mã hoa có thêm màu.
 4. **Bảng nội bộ** `/bang`: xem toàn bộ kho dạng bảng (không có ảnh), có tìm, lọc, sắp xếp, chọn cột, xuất CSV.
@@ -62,7 +64,7 @@ Các phần cách nhau bằng dấu `-`, dấu `,`, hoặc xuống dòng. Không
 | Phần | Cách gõ | Ví dụ | Ra |
 |---|---|---|---|
 | Hoa | mã hoa + số cây (`bầu`, `cây`, `c`, `x`) | `242 - 4 bầu`, `242 x4`, `242 4c` | 242 × 4 cây, 1 vòi |
-| Hoa 2 vòi | thêm `2v` sau mã | `V3 2v x3`, `V3-2v 3 bầu` | V3-2v × 3 |
+| Hoa 2 vòi | thêm `mini`, `2v` hoặc `2 vòi` (trước hoặc sau mã); không ghi là 1 vòi | `242 mini 4 bầu`, `V3 2v x3`, `V3-2v 3 bầu` | V3-2v × 3 |
 | Nhiều hoa | nối bằng `+` | `V3 x5 + A33 x10` | 2 dòng hoa |
 | **Kiểu trồng** (bắt buộc) | mã hoặc tên trong danh mục | `tc`, `tiểu cảnh`, `leo lũa` | TC |
 | **Thợ làm** | tên hoặc mã thợ, có hay không có `anh`/`chị`/`a`/`c` | `anh khanh`, `khánh`, `KH` | KH |

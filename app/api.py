@@ -20,8 +20,6 @@ from app import batch, db, entry, images, quick, search
 # (name, label, description, on by default for a new key)
 SCOPES = [
     ("products", "Xem mẫu", "Tìm và đọc mẫu: mã, tên, hoa, kiểu trồng, loại chậu, ghi chú", True),
-    ("prices", "Giá lẻ", "Thấy giá lẻ. Tắt thì giá hiện là Liên hệ", True),
-    ("wholesale", "Giá sỉ", "Thấy giá sỉ", True),
     ("hidden", "Mẫu đã ẩn", "Thấy cả mẫu đã ẩn (mẫu cũ, ngừng bán)", True),
     ("photos", "Ảnh có mã", "Tải ảnh đã chèn mã và thumbnail", True),
     ("internal_photos", "Ảnh chỉ nội bộ", "Thấy cả ảnh có thiệp, tên khách. Không nên bật cho chương trình gửi ảnh cho khách", False),
@@ -35,7 +33,7 @@ SCOPE_NAMES = [s[0] for s in SCOPES]
 # Shown on the settings page as documentation: (path, needed scope, what it does, example query)
 ENDPOINTS = [
     ("/api/v1/ping", "", "Kiểm tra khóa, trả về tên khóa và các quyền", ""),
-    ("/api/v1/products", "products", "Tìm mẫu. Tham số: q, style, flower, pot, pmin, pmax, page (48 mẫu mỗi trang)", "?q=V3"),
+    ("/api/v1/products", "products", "Tìm mẫu. Tham số: q, style, flower, pot, page (48 mẫu mỗi trang)", "?q=V3"),
     ("/api/v1/products/{mã hoặc id}", "products", "Một mẫu theo mã (V3-9-LL-01) hoặc id", ""),
     ("/api/v1/photos/{mã ảnh}", "photos", "File ảnh có mã (JPG). Thêm ?size=thumb để lấy ảnh nhỏ", ""),
     ("/api/v1/catalog", "catalog", "Danh sách kiểu trồng, loại chậu, mã hoa", ""),
@@ -134,10 +132,6 @@ def product_json(f, scopes, base, token):
                        for c, s, p in f["flowers"]],
            "plants": f["plants"], "spikes": f["spikes"], "note": r["note"],
            "created_at": _iso(r["created_at"]), "updated_at": _iso(r["updated_at"]), "page_url": f"{base}/p/{r['id']}"}
-    if "prices" in scopes:
-        out["retail_price"] = r["retail_price"]
-    if "wholesale" in scopes:
-        out["wholesale_price"] = r["wholesale_price"]
     if "hidden" in scopes:
         out["hidden"] = bool(r["hidden"])
     if "photos" in scopes:
@@ -171,13 +165,12 @@ def register(app, get_conn, photos_root):
 
     @app.get("/api/v1/products")
     def products(request: Request, q: str = "", style: str = "", flower: str = "", pot: str = "",
-                 pmin: int | None = None, pmax: int | None = None, tag: str = "", plants: int | None = None,
+                 tag: str = "", plants: int | None = None,
                  spikes: int | None = None, page: int = Query(1, ge=1),
                  key=Depends(current_key), conn=Depends(get_conn)):
         need(key, "products")
-        price_filters = {"price_min": pmin, "price_max": pmax} if "prices" in key["scopes"] else {}
         items, total = search.search(conn, q=q, style=style, flower=flower, pot_type=pot, page=page, tag=tag, plants=plants, spikes=spikes,
-                                     show_hidden="hidden" in key["scopes"], **price_filters)
+                                     show_hidden="hidden" in key["scopes"])
         facts = search.facts(conn, [it["id"] for it in items])
         return {"total": total, "page": page, "page_size": search.PAGE_SIZE,
                 "items": [product_json(facts[it["id"]], key["scopes"], base(request), token_from(request)) for it in items]}
@@ -219,8 +212,7 @@ def register(app, get_conn, photos_root):
         ids, unknown = batch.ids_for_codes(conn, codes)
         items, skipped = batch.collect(conn, ids, all_photos=photos == "all",
                                        include_internal="internal_photos" in key["scopes"],
-                                       include_hidden="hidden" in key["scopes"],
-                                       show_price="prices" in key["scopes"], show_wholesale="wholesale" in key["scopes"])
+                                       include_hidden="hidden" in key["scopes"])
         skipped_codes = [r[0] for r in conn.execute(
             f"SELECT code FROM product WHERE id IN ({','.join('?' * len(skipped))})", skipped)] if skipped else []
         return items, unknown + skipped_codes
@@ -262,8 +254,7 @@ def register(app, get_conn, photos_root):
                 return JSONResponse({"errors": errors}, status_code=422)
             try:
                 pid, code = db.create_arrangement(conn, [tuple(x) for x in parsed["flowers"]], parsed["style"],
-                                                  pot_type=parsed["pot_type"], retail_price=parsed["retail"],
-                                                  wholesale_price=parsed["wholesale"], note=parsed["note"] or None,
+                                                  pot_type=parsed["pot_type"], note=parsed["note"] or None,
                                                   maker=parsed["maker"])
                 conn.execute("INSERT INTO quick_entry (message_id, product_id, text, sender) VALUES (?,?,?,?)",
                              (message_id, pid, text, sender))

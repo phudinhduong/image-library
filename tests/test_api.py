@@ -26,13 +26,13 @@ class Base(unittest.TestCase):
         Image.new("RGB", (600, 800), "#1432c8").save(src)
         # A: visible, two photos (second internal), prices
         self.a, self.code_a = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_type="GS",
-                                                    retail_price=1500000, wholesale_price=1100000, note="chậu sóng")
+                                                    pot_price=1500000, note="chậu sóng")
         images.add_photo(self.conn, self.a, src, self.photos)
         images.add_photo(self.conn, self.a, src, self.photos, shareable=0, postable=0)
         # B: mixed flowers with a 2-spike line, no photo, no price
         self.b, self.code_b = db.create_arrangement(self.conn, [("V3", 1, 5), ("A33", 2, 4)], "TC")
         # C: hidden, one photo
-        self.c, self.code_c = db.create_arrangement(self.conn, [("HPT", 1, 2)], "TT", retail_price=500000)
+        self.c, self.code_c = db.create_arrangement(self.conn, [("HPT", 1, 2)], "TT", pot_price=500000)
         images.add_photo(self.conn, self.c, src, self.photos)
         db.set_hidden(self.conn, self.c)
 
@@ -87,7 +87,9 @@ class Endpoints(Base):
         data = r.json()
         self.assertEqual(data["total"], 3)                                         # hidden scope: C included
         a = next(p for p in data["items"] if p["code"] == self.code_a)
-        self.assertEqual((a["retail_price"], a["wholesale_price"], a["hidden"]), (1500000, 1100000, False))
+        self.assertEqual(a["hidden"], False)
+        self.assertNotIn("pot_price", a)                                           # prices never leave the shop
+        self.assertNotIn("retail_price", a)
         self.assertEqual(a["style"], {"code": "LL", "name": "Leo lũa"})
         self.assertEqual(a["flowers"], [{"code": "V3", "spikes": 1, "plants": 3, "label": "V3", "color": ""}])
         self.assertEqual([(p["code"], p["main"], p["internal"]) for p in a["photos"]],
@@ -96,14 +98,13 @@ class Endpoints(Base):
         self.assertIn("size=thumb", a["photos"][0]["thumb_url"])
         b = next(p for p in data["items"] if p["code"] == self.code_b)
         self.assertEqual([f["label"] for f in b["flowers"]], ["V3", "A33-2v"])
-        self.assertIsNone(b["retail_price"])
 
     def test_scopes_limit_what_is_returned(self):
         t = self.key(["products"])
         data = self.get("/api/v1/products", t).json()
         self.assertEqual(data["total"], 2)                                         # no hidden scope
         a = next(p for p in data["items"] if p["code"] == self.code_a)
-        for field in ("retail_price", "wholesale_price", "hidden", "photos"):
+        for field in ("hidden", "photos"):
             self.assertNotIn(field, a)
         self.assertEqual(self.get(f"/api/v1/products/{self.code_c}", t).status_code, 404)
         self.assertEqual(self.get("/api/v1/catalog", t).status_code, 403)
@@ -139,9 +140,6 @@ class Endpoints(Base):
         codes = lambda **p: sorted(x["code"] for x in self.get("/api/v1/products", t, **p).json()["items"])
         self.assertEqual(codes(q="a33"), [self.code_b])
         self.assertEqual(codes(style="LL"), [self.code_a])
-        self.assertEqual(codes(pmin=1000000), [self.code_a])
-        no_price = self.key(["products"])
-        self.assertEqual(len(self.get("/api/v1/products", no_price, pmin=1000000).json()["items"]), 2)   # price filter ignored
 
     def test_url_key_puts_the_key_in_photo_links(self):
         t = self.key(ALL + ["url_key"])
@@ -173,36 +171,37 @@ class Endpoints(Base):
         self.assertEqual(self.get("/api/v1/batch.zip", t, codes="NOPE").status_code, 404)
         self.assertEqual(self.get("/api/v1/batch", self.key(["products"]), codes=self.code_a).status_code, 403)
 
-    def test_batch_without_price_scope_hides_the_price_in_captions(self):
+    def test_captions_never_carry_a_price(self):
         t = self.key(["products", "batch"])
         cap = self.get("/api/v1/batch", t, codes=self.code_a).json()["items"][0]["caption"]
-        self.assertIn("Giá: Liên hệ", cap)
+        self.assertNotIn("Giá", cap)
         self.assertNotIn("1.500.000", cap)
 
 
 class CaptionTemplate(Base):
     def test_check(self):
-        self.assertIsNone(settings.check_template("{code} - {name}\n{price}"))
+        self.assertIsNone(settings.check_template("{code} - {name}\n{note}"))
+        self.assertIsNotNone(settings.check_template("{code} {price}"))                  # prices are not a caption field
         self.assertIn("{bogus}", settings.check_template("{code} {bogus}"))
         self.assertIsNotNone(settings.check_template("{code"))
         self.assertIsNotNone(settings.check_template("   "))
 
     def test_template_is_used_everywhere(self):
-        settings.put(self.conn, "caption_template", "🌸 {code} | {flowers} | {price} | {note}")
-        expected = f"🌸 {self.code_a} | V3 ×3 | 1.500.000đ | chậu sóng"
+        settings.put(self.conn, "caption_template", "🌸 {code} | {flowers} | {note}")
+        expected = f"🌸 {self.code_a} | V3 ×3 | chậu sóng"
         self.assertEqual(search.detail(self.conn, self.a)["text"], expected)               # detail page copy button
         self.assertEqual(batch.collect(self.conn, [self.a])[0][0]["caption"], expected)    # batch page
         api_caption = self.get("/api/v1/batch", self.key(), codes=self.code_a).json()["items"][0]["caption"]
         self.assertEqual(api_caption, expected)
 
     def test_settings_page_saves_and_rejects(self):
-        r = self.client.post("/cau-hinh-api/mau-mo-ta", data={"template": "{code}\r\n{price}"}, follow_redirects=False)
+        r = self.client.post("/cau-hinh-api/mau-mo-ta", data={"template": "{code}\r\n{note}"}, follow_redirects=False)
         self.assertEqual(r.status_code, 303)
-        self.assertEqual(settings.get(self.conn, "caption_template"), "{code}\n{price}")
+        self.assertEqual(settings.get(self.conn, "caption_template"), "{code}\n{note}")
         bad = self.client.post("/cau-hinh-api/mau-mo-ta", data={"template": "{code} {gia}"})
         self.assertEqual(bad.status_code, 422)
         self.assertIn("{gia}", bad.text)
-        self.assertEqual(settings.get(self.conn, "caption_template"), "{code}\n{price}")       # unchanged
+        self.assertEqual(settings.get(self.conn, "caption_template"), "{code}\n{note}")       # unchanged
 
 
 class SettingsPage(Base):
@@ -249,7 +248,6 @@ class BatchPage(Base):
         self.assertIn("2 mẫu đã chọn không còn hiện", r.text)
         self.assertIn(f'src="/img/{self.code_a}_1"', r.text)                                 # full photo, so dragging sends it sharp
         self.assertNotIn(f"{self.code_a}_2", r.text)                                         # internal never on this page
-        self.assertNotIn("1.100.000", r.text)                                                # no wholesale for staff
 
     def test_zip_and_empty_states(self):
         z = self.client.get("/gui-loat/zip", params={"ids": f"{self.a},{self.b}"})

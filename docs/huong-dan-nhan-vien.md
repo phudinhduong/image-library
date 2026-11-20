@@ -14,7 +14,7 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ 
 
 ## 2. Gửi khách qua Zalo
 
-- Bấm **Chép mô tả**, rồi dán vào Zalo. Mô tả có sẵn tên mẫu, giá và mã.
+- Bấm **Chép mô tả**, rồi dán vào Zalo. Mô tả có sẵn tên mẫu và mã (không có giá).
 - **Trên máy tính:** giữ chuột vào ảnh lớn (trang chi tiết hoặc trang Gửi loạt), kéo thả vào khung chat Zalo. Đừng kéo ảnh nhỏ ở trang tra cứu, ảnh đó là ảnh thu nhỏ.
 - **Ảnh:** bấm **Gửi ảnh**. Nếu không gửi được, **nhấn giữ ảnh để lưu** (hoặc bấm *Tải về*), rồi gửi từ thư viện ảnh.
 
@@ -43,17 +43,17 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ 
 
 ### Nhập nhanh (một dòng)
 
-Ở đầu trang **Thêm**, gõ một dòng vào ô **Điền nhanh** rồi bấm **Điền**: form tự điền, bạn xem lại, chọn ảnh, bấm **Lưu mẫu**. Các phần cách nhau bằng dấu `-` (có dấu cách hai bên) hoặc dấu phẩy, gõ có dấu hay không dấu đều được.
+Ở phần **Tạo mã** của trang **Thêm**, chọn **Gõ 1 dòng** (hoặc **Điền từng ô** nếu muốn điền tay). Gõ đến đâu, mã và các ô tự điền đến đó; muốn sửa lại thì bấm **Điền từng ô**, các ô đã điền sẵn. Chọn ảnh rồi bấm **Lưu mẫu**. Các phần cách nhau bằng dấu `-` (có dấu cách hai bên) hoặc dấu phẩy, gõ có dấu hay không dấu đều được.
 
 | Phần | Gõ | Ví dụ |
 |---|---|---|
-| Hoa + số cây | mã hoa, rồi `x4`, `4c` hoặc `4 bầu` | `242 - 4 bầu`, `242 x4` |
-| Hoa 2 vòi | thêm `2v` | `V3 2v x3` |
+| Hoa + số cây | mã hoa, rồi `x4`, `4c`, `4 bầu` hoặc `4 cây`. Không ghi vòi là 1 vòi | `242 - 4 bầu`, `242 x4` |
+| Hoa 2 vòi | thêm `mini`, `2v` hoặc `2 vòi` (mini luôn là 2 vòi) | `242 mini 4 bầu`, `V3 2v x3` |
 | Nhiều hoa | nối bằng `+` | `V3 x5 + A33 x10` |
 | **Kiểu trồng** (bắt buộc) | mã hoặc tên | `tc`, `leo lũa` |
 | Thợ làm | tên hoặc mã thợ | `anh khanh`, `kh` |
 | Loại chậu | mã hoặc tên | `bt` |
-| Giá lẻ / sỉ | `850k`, `1.5tr`, `1tr5`; sỉ thì thêm `sỉ` | `sỉ 1.2tr` |
+| Giá chậu (chỉ admin) | `850k`, `1.5tr`, `1tr5` | `1.5tr` |
 | Ảnh chỉ nội bộ | `thiệp` hoặc `nội bộ` | `có thiệp` |
 | Ghi chú | phần còn lại | `khách đặt tết` |
 
@@ -61,9 +61,9 @@ Ví dụ: `242 - 4 bầu - tc - anh khanh`. Số trơn như `500` không rõ là
 
 ## Bảng nội bộ
 
-Bấm **Bảng** trên thanh trên cùng: toàn bộ kho dạng bảng, không ảnh. Gõ vào ô tìm (mã, hoa, màu, thợ, ghi chú), mở **Bộ lọc** để lọc nhiều điều kiện, bấm tiêu đề cột để sắp xếp (bấm lần nữa để đảo), nút **Cột** để bật tắt cột. Gửi link của trang cho người khác là họ thấy đúng bảng đó. Tick các dòng rồi bấm **Gửi loạt** ở thanh dưới. Chỉ chủ mới thấy giá sỉ và nút **Xuất CSV**.
+Bấm **Bảng** trên thanh trên cùng: toàn bộ kho dạng bảng, không ảnh. Gõ vào ô tìm (mã, hoa, màu, thợ, ghi chú), mở **Bộ lọc** để lọc nhiều điều kiện, bấm tiêu đề cột để sắp xếp (bấm lần nữa để đảo), nút **Cột** để bật tắt cột. Gửi link của trang cho người khác là họ thấy đúng bảng đó. Tick các dòng rồi bấm **Gửi loạt** ở thanh dưới. Bảng có cột **Giá tham khảo (theo cành)** và **Giá chậu**. Chỉ admin sửa giá chậu và thấy nút **Xuất CSV**.
 
-**Sửa ngay trong bảng:** bấm vào ô **giá lẻ** (chủ thì thêm giá sỉ) hoặc **ghi chú**, hoặc di chuyển bằng phím mũi tên rồi gõ luôn. **Enter** lưu và xuống dòng dưới, **Esc** hủy. Ô báo đỏ là chưa lưu, đọc dòng báo lỗi phía trên bảng.
+**Sửa ngay trong bảng:** bấm vào ô **ghi chú** (admin thêm ô **giá chậu**), hoặc di chuyển bằng phím mũi tên rồi gõ luôn. **Enter** lưu và xuống dòng dưới, **Esc** hủy. Ô báo đỏ là chưa lưu, đọc dòng báo lỗi phía trên bảng.
 
 ## 4. Ảnh có thiệp, có tên khách
 
@@ -71,7 +71,7 @@ Tick **Chỉ nội bộ** khi chọn ảnh. Ảnh đó sẽ không hiện cho kh
 
 ## 5. Sửa
 
-Mở mẫu, bấm **Sửa**: đổi giá, chậu, ghi chú, ảnh chính, góc đặt mã, logo, thêm hoặc xóa ảnh.
+Mở mẫu, bấm **Sửa**: đổi chậu, ghi chú (giá chậu chỉ admin sửa), ảnh chính, góc đặt mã, logo, thêm hoặc xóa ảnh.
 
 Bấm **Lưu** một lần là đủ: nút tự khóa sau khi bấm để không lưu hai lần.
 Sai hoa hoặc số cây: bấm **Tạo bản mới từ mẫu này**.

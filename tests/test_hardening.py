@@ -17,7 +17,7 @@ class Base(unittest.TestCase):
         self.client = TestClient(create_app(root / "kho.db", root / "photos"))
         self.conn = db.connect(root / "kho.db")
         self.addCleanup(self.conn.close)
-        self.pid, self.code = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_type="GS", retail_price=1500000)
+        self.pid, self.code = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_type="GS", pot_price=1500000)
 
     def products(self):
         return self.conn.execute("SELECT COUNT(*) FROM product").fetchone()[0]
@@ -55,15 +55,15 @@ class NoMoreServerErrors(Base):
         self.assertIn(r.status_code, (404, 422))
 
     def test_prices_and_plant_counts_have_limits(self):
-        for field, value, message in (("retail_price", "99999999999999999999", "quá lớn"),
-                                      ("wholesale_price", "1000000000001", "quá lớn")):
+        for field, value, message in (("pot_price", "99999999999999999999", "quá lớn"),
+                                      ("pot_price", "1000000000001", "quá lớn")):
             r = self.client.post("/them", data={**self.form, field: value})
             self.assertEqual(r.status_code, 422, field)
             self.assertIn(message, r.text)
         r = self.client.post("/them", data={**self.form, "flower_plants": ["99999999999999999999"]})
         self.assertEqual(r.status_code, 422)
         self.assertIn("số cây phải là số từ 1 đến 100.000", r.text)
-        self.assertEqual(self.client.post("/them", data={**self.form, "retail_price": "1000000000000"},
+        self.assertEqual(self.client.post("/them", data={**self.form, "pot_price": "1000000000000"},
                                           follow_redirects=False).status_code, 303)           # the limit itself is allowed
         self.assertEqual(entry.parse_int("999999999999999999", "Giá"), (None, "Giá quá lớn"))
 

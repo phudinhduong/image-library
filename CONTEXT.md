@@ -3,7 +3,7 @@
 > File này là **nguồn context duy nhất** để tiếp tục dự án ở session/máy khác.
 > Session mới: đọc hết file này trước khi làm. Cập nhật mục **Trạng thái** và **Nhật ký quyết định** sau mỗi phiên.
 
-Cập nhật lần cuối: 2026-11-13 (đọc **mục 0** trước; các mục 1 đến 8 là thiết kế và bối cảnh, mục 10 là nhật ký quyết định theo thời gian)
+Cập nhật lần cuối: 2026-11-20 (đăng nhập, vai trò, giá tham khảo: xem nhật ký cuối file) (đọc **mục 0** trước; các mục 1 đến 8 là thiết kế và bối cảnh, mục 10 là nhật ký quyết định theo thời gian)
 
 ---
 
@@ -369,3 +369,5 @@ D:\image-library\
 | 2026-11-11 | **`app/images.py` xong:** chuẩn hóa (xoay EXIF, về sRGB, bỏ alpha), chèn mã theo tham số của bộ ảnh (vị trí, cỡ chữ, lề, cạnh dài, chất lượng, xóa EXIF), thumbnail 400 px, dHash + sha256, `add_photo`. Thư mục ảnh phẳng `goc/ co_ma/ thumb/`. Không tự nhận diện logo: ảnh có logo ở góc chèn mã thì đánh `manual_stamp` hoặc đổi góc |
 | 2026-11-10 | **Chốt stack: một repo, Python + FastAPI + Jinja2/HTMX + SQLite + Pillow.** Đã cân nhắc Spring Boot + React (2 repo), TypeScript, PocketBase, Cloudflare: không chọn. Code phân lớp routes → services → repo, ảnh qua lớp `storage` riêng |
 | 2026-11-10 | Đề xuất (chờ duyệt): Python + FastAPI + SQLite + Pillow, ảnh trên ổ máy, sao lưu qua Drive for Desktop |
+
+**2026-11-20: đăng nhập, vai trò, giá tham khảo.** Mọi trang cần đăng nhập (bảng `app_user`, cookie ký chứa id và `session_version`); vai trò `staff` và `admin`, các trang chỉ admin nằm ở `auth.ADMIN_PATHS`. Tài khoản có sẵn `admin` / `admin@123456` và `user` / `user@123`. Bỏ giá lẻ, giá sỉ, `price_visibility`; thêm `product.pot_price` (admin nhập), `category.price` (giá một cành của kiểu trồng) và công thức `price_formula` (module `app/pricing.py`, `ast` chỉ cho phép số, `+ - * /`, ngoặc và 4 biến). Giá tham khảo tính lúc hiển thị, thiếu đầu vào thì «—». Giá không ra khỏi nội bộ (mô tả khách, API, CSV). `change_log.username` ghi người sửa. Test: `tests/__init__.py` tự đăng nhập admin cho mọi `TestClient`; test chạy TestClient cần chạy ngoài sandbox (socketpair). Chi tiết: `docs/yeu-cau-dang-nhap-va-gia.md`.

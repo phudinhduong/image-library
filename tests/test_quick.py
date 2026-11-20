@@ -28,7 +28,7 @@ class Base(unittest.TestCase):
         self.conn.execute("INSERT INTO category (kind, code, name) VALUES ('maker','KH','Khánh'),('maker','LAN','Lan'),('flower','V3','Trắng')")
 
     def parse(self, text):
-        return quick.parse(self.conn, text)
+        return quick.parse(self.conn, text, allow_price=True)
 
 
 class Parse(Base):
@@ -37,7 +37,7 @@ class Parse(Base):
         self.assertEqual((r["flowers"], r["style"], r["maker"], r["code"], r["errors"]), ([["242", 1, 4]], "TC", "KH", "242-12-TC-01", []))
         self.assertEqual(r["warnings"], ["Mã hoa mới: 242 (chưa có màu)"])
         r = self.parse("V3 x5 + A33 x10 - tt - bt - 1.5tr - chị lan")
-        self.assertEqual((r["flowers"], r["style"], r["pot_type"], r["retail"], r["maker"], r["errors"]),
+        self.assertEqual((r["flowers"], r["style"], r["pot_type"], r["pot_price"], r["maker"], r["errors"]),
                          ([["V3", 1, 5], ["A33", 1, 10]], "TT", "BT", 1500000, "LAN", []))
         r = self.parse("V3 2v x3 - ll - khanh - thiệp sinh nhật")
         self.assertEqual((r["flowers"], r["internal"], r["note"], r["errors"]), ([["V3", 2, 3]], True, "thiệp sinh nhật", []))
@@ -46,9 +46,17 @@ class Parse(Base):
         for t in ("242 x4", "242 4c", "242 4 bầu", "242x4", "242 - x4", "242 - 4"):
             self.assertEqual(self.parse(t + " - tc")["flowers"], [["242", 1, 4]], t)
         for t, n in (("850k", 850000), ("1.5tr", 1500000), ("1tr5", 1500000), ("1.500.000đ", 1500000), ("1,5tr", 1500000)):
-            self.assertEqual(self.parse(f"V3 x1 - ll - {t}")["retail"], n, t)
-        r = self.parse("V3 x1 - ll - sỉ 1.2tr - 2tr")
-        self.assertEqual((r["retail"], r["wholesale"]), (2000000, 1200000))
+            self.assertEqual(self.parse(f"V3 x1 - ll - {t}")["pot_price"], n, t)
+        r = quick.parse(self.conn, "V3 x1 - ll - 2tr")                              # staff: the price is ignored, with a warning
+        self.assertEqual((r["pot_price"], r["errors"]), (None, []))
+        self.assertTrue(any("chỉ admin" in w for w in r["warnings"]))
+
+    def test_spikes(self):
+        for t in ("242 mini 4 bầu", "242 mini x4", "mini 242 4 cây", "242 - mini - 4 bầu", "242 2v 4 cây", "242 2 vòi 4 bầu", "242mini x4"):
+            self.assertEqual(self.parse(t + " - tc")["flowers"], [["242", 2, 4]], t)
+        for t in ("242 4 bầu", "242 4 cây", "242 1v 4 cây"):
+            self.assertEqual(self.parse(t + " - tc")["flowers"], [["242", 1, 4]], t)
+        self.assertEqual(self.parse("V3 mini x2 + A33 x3 - tc")["flowers"], [["V3", 2, 2], ["A33", 1, 3]])
 
     def test_errors_and_warnings(self):
         self.assertIn("Thiếu kiểu trồng (TT/TC/LL)", self.parse("V3 x4 - khanh")["errors"])
@@ -71,12 +79,12 @@ class Screen(Base):
     def test_fill_endpoint(self):
         j = self.client.post("/them/doc-nhanh", data={"text": "V3 x3 - ll - kh"}).json()
         self.assertEqual((j["flowers"], j["maker"], j["colors"]), ([["V3", 1, 3]], "KH", {"V3": "Trắng"}))
-        self.assertIn('id="quickgo"', self.client.get("/them").text)
+        self.assertIn('id="quicktext"', self.client.get("/them").text)
 
     def test_maker_saved_listed_and_colour_shown(self):
         r = self.client.post("/them", data={"style": "LL", "maker": "KH", "flower_code": ["v3"], "flower_spikes": ["1"],
                                             "flower_plants": ["3"]}, follow_redirects=False)
-        pid = int(r.headers["location"].rsplit("/", 1)[1])
+        pid = int(r.headers["location"].rsplit("/", 1)[1].split("?")[0])
         page = self.client.get(f"/p/{pid}").text
         self.assertIn("Khánh", page)
         self.assertIn("Trắng", page)

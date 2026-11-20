@@ -3,11 +3,13 @@
 {% block body %}
 <div class="crumb"><a class="back" href="/" onclick="if (history.length > 1) { history.back(); return false; }">← Quay lại</a></div>
 <main class="detail">
+  {% if new %}<p class="okmsg" role="status">✓ Đã lưu <strong>{{ p.code }}</strong>
+    <a class="btn ghost" href="/them">+ Thêm mẫu khác</a> <a class="btn ghost" href="/them?from={{ p.id }}&same=1">Thêm mẫu tương tự</a></p>{% endif %}
   <h1>{{ p.code }}</h1>
   <p class="name">{{ p.name }}</p>
   {% if p.tags %}<p class="tags">{% for t in p.tags %}<span class="badge">{{ t }}</span> {% endfor %}</p>{% endif %}
   {% if p.maker %}<p class="hint">Thợ làm: {{ p.maker }}</p>{% endif %}
-  <p class="price">{{ p.price }}{% if p.wholesale %} · sỉ {{ p.wholesale }}{% endif %}</p>
+  <p class="price">Giá tham khảo: {{ p.ref_price }} <span class="hint">· Giá chậu: {{ p.pot_price }}</span></p>
 
   <div class="actions">
     <button type="button" data-copy="{{ p.text }}">Chép mô tả</button>

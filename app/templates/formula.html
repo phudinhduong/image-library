@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Công thức giá · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<main class="page wide">
+  <h1>Công thức giá tham khảo</h1>
+  <p class="hint">Giá tham khảo tính từ công thức này khi hiện ra, không lưu vào mẫu. Đổi công thức hay giá kiểu trồng thì mọi mẫu đổi theo. Mẫu thiếu giá chậu hoặc kiểu trồng chưa có giá thì hiện «—». Giá chỉ dùng trong nội bộ, không vào mô tả gửi khách, API hay CSV.</p>
+  {% if saved %}<p class="okmsg" role="status">Đã lưu công thức.</p>{% endif %}
+  {% if error %}<ul class="errors" role="alert"><li>{{ error }}</li></ul>{% endif %}
+  <form method="post" action="/cong-thuc-gia">
+    <label>Công thức <input name="formula" value="{{ formula }}" autocomplete="off" spellcheck="false" maxlength="200"></label>
+    <p class="hint">Dùng số, <code>+ - * /</code>, dấu ngoặc và các biến:
+      {% for name, what in vars.items() %}<br><code>{{ name }}</code>: {{ what }}{% endfor %}<br>Ví dụ: <code>gia_chau + gia_kieu * so_canh</code></p>
+    <button type="submit" class="primary" name="save" value="1">Lưu công thức</button>
+    <button type="submit">Xem thử (chưa lưu)</button>
+  </form>
+
+  <h2>Xem thử trên các mẫu mới nhất</h2>
+  <table class="cat">
+    <thead><tr><th>Mã</th><th>Kiểu trồng</th><th>Giá chậu</th><th>Giá kiểu</th><th>Số cây</th><th>Số cành</th><th>Giá tham khảo</th></tr></thead>
+    <tbody>
+      {% for r in rows %}<tr><td>{{ r.code }}</td><td>{{ r.style }}</td><td>{{ money(r.pot_price) }}</td><td>{{ money(r.style_price) }}</td>
+        <td>{{ r.plants }}</td><td>{{ r.spikes }}</td><td><strong>{{ money(r.result) }}</strong></td></tr>
+      {% else %}<tr><td colspan="7">Chưa có mẫu nào.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Giá kiểu trồng</h2>
+  <p class="hint">{% for s in styles %}{{ s.name }}: {{ money(s.price) }}{% if not loop.last %} · {% endif %}{% endfor %}. Sửa ở <a href="/danh-muc#style">Danh mục</a>.</p>
+</main>
+{% endblock %}

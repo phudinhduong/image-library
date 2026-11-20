@@ -149,7 +149,7 @@ def preview_arrangement_code(conn, flowers, style, *, collection="lan"):
 
 
 def create_arrangement(conn, flowers, style, *, pot_type=None, pot_product_id=None,
-                       retail_price=None, wholesale_price=None, note=None, collection="lan", maker=None):
+                       pot_price=None, note=None, collection="lan", maker=None):
     """Create a flower arrangement with its flower lines. Returns (product_id, code).
     A flower code not yet in the colour list is added to it (colour left blank)."""
     _require(conn, "pot_type", pot_type, "pot_type")
@@ -159,9 +159,9 @@ def create_arrangement(conn, flowers, style, *, pot_type=None, pot_product_id=No
         code, key, seq = _make_code(conn, col["code_template"], parts)
         pid = conn.execute(
             "INSERT INTO product (collection_id, code, group_key, seq, style, pot_type, pot_product_id,"
-            " retail_price, wholesale_price, note, maker) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            " pot_price, note, maker) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (col["id"], code, key, seq, style, pot_type, pot_product_id,
-             retail_price, wholesale_price, note, maker)).lastrowid
+             pot_price, note, maker)).lastrowid
         conn.executemany("INSERT OR IGNORE INTO category (kind, code, name) VALUES ('flower', ?, '')",
                          [(c,) for c, _, _ in flowers])
         conn.executemany(
@@ -170,7 +170,7 @@ def create_arrangement(conn, flowers, style, *, pot_type=None, pot_product_id=No
     return pid, code
 
 
-def update_product(conn, product_id, *, pot_type=None, retail_price=None, wholesale_price=None,
+def update_product(conn, product_id, *, pot_type=None, pot_price=None,
                    note=None, hidden=False, maker=None):
     """Edit the fields that do not affect the code. Style, flowers and plants are not editable:
     a change there means a new product with a new code (see the 'new version' flow)."""
@@ -178,9 +178,9 @@ def update_product(conn, product_id, *, pot_type=None, retail_price=None, wholes
     _require(conn, "maker", maker, "maker")
     with transaction(conn):
         n = conn.execute(
-            "UPDATE product SET pot_type = ?, retail_price = ?, wholesale_price = ?, note = ?, hidden = ?, maker = ?,"
+            "UPDATE product SET pot_type = ?, pot_price = ?, note = ?, hidden = ?, maker = ?,"
             " updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (pot_type, retail_price, wholesale_price, note, int(bool(hidden)), maker, product_id)).rowcount
+            (pot_type, pot_price, note, int(bool(hidden)), maker, product_id)).rowcount
         if n == 0:
             raise ValueError(f"unknown product {product_id}")
 
@@ -209,9 +209,9 @@ def set_tags(conn, product_id, codes, new_name=""):
     return old, sorted(keep)
 
 
-def log_change(conn, product_id, action, old=None, new=None, ip=None):
-    conn.execute("INSERT INTO change_log (product_id, action, old_value, new_value, ip) VALUES (?,?,?,?,?)",
-                 (product_id, action, None if old is None else str(old), None if new is None else str(new), ip))
+def log_change(conn, product_id, action, old=None, new=None, ip=None, username=None):
+    conn.execute("INSERT INTO change_log (product_id, action, old_value, new_value, ip, username) VALUES (?,?,?,?,?,?)",
+                 (product_id, action, None if old is None else str(old), None if new is None else str(new), ip, username))
 
 
 def change_history(conn, product_id, limit=20):
@@ -221,7 +221,7 @@ def change_history(conn, product_id, limit=20):
     for r in conn.execute("SELECT * FROM change_log WHERE product_id = ? ORDER BY id DESC LIMIT ?", (product_id, limit)):
         at = datetime.fromisoformat(r["at"]).replace(tzinfo=timezone.utc).astimezone()
         out.append({"at": at.strftime("%d/%m/%Y %H:%M"), "action": r["action"], "old": r["old_value"],
-                    "new": r["new_value"], "ip": r["ip"]})
+                    "new": r["new_value"], "ip": r["ip"], "user": r["username"]})
     return out
 
 

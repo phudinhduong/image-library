@@ -4,40 +4,191 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app import auth, db
+from app import auth, db, pricing
 from app.main import create_app
+from tests import login_as
 
 
-class OwnerLogin(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
-        self.client = TestClient(create_app(root / "kho.db", root / "photos"))
+        self.client = TestClient(create_app(root / "kho.db", root / "photos"))     # logged in as admin (tests/__init__)
         self.conn = db.connect(root / "kho.db")
         self.addCleanup(self.conn.close)
 
-    def test_open_until_a_password_is_set(self):
-        self.assertEqual(self.client.get("/danh-muc").status_code, 200)
 
-    def test_owner_pages_need_login_but_lookup_does_not(self):
-        auth.set_password(self.conn, "secret1")
-        self.assertEqual(self.client.get("/").status_code, 200)
-        r = self.client.get("/he-thong", follow_redirects=False)
-        self.assertEqual((r.status_code, r.headers["location"]), (303, "/dang-nhap?next=%2Fhe-thong"))
-        self.assertEqual(self.client.post("/cau-hinh-api/khoa", data={"name": "x"}).status_code, 403)
+class Login(Base):
+    def test_everything_needs_a_login(self):
+        self.client.cookies.clear()
+        for path in ("/", "/bang", "/them", "/danh-muc", "/p/1", "/huong-dan"):
+            r = self.client.get(path, follow_redirects=False)
+            self.assertEqual((r.status_code, r.headers["location"]), (303, "/dang-nhap?next=" + path.replace("/", "%2F")), path)
+        self.assertEqual(self.client.post("/them", data={}).status_code, 401)
+        self.assertEqual(self.client.get("/dang-nhap").status_code, 200)             # open
+        self.assertEqual(self.client.get("/healthz").status_code, 200)               # open (watchdog)
+        self.assertEqual(self.client.get("/static/app.css").status_code, 200)        # open
+        self.assertEqual(self.client.get("/api/v1/ping").status_code, 401)           # API: its own key, not a login
 
-    def test_login_wrong_and_right(self):
-        auth.set_password(self.conn, "secret1")
-        self.assertEqual(self.client.post("/dang-nhap", data={"password": "no", "next": "/he-thong"}).status_code, 401)
-        r = self.client.post("/dang-nhap", data={"password": "secret1", "next": "/he-thong"}, follow_redirects=False)
-        self.assertEqual((r.status_code, r.headers["location"]), (303, "/he-thong"))
-        self.assertEqual(self.client.get("/he-thong").status_code, 200)             # cookie kept by the client
-        self.assertEqual(self.client.post("/dang-nhap", data={"password": "secret1", "next": "//evil.com"},
-                                          follow_redirects=False).headers["location"], "/")
+    def test_ready_made_accounts(self):
+        for name, password, role in (("admin", "admin@123456", "admin"), ("user", "user@123", "staff")):
+            self.client.cookies.clear()
+            r = self.client.post("/dang-nhap", data={"username": name, "password": password, "next": "/bang"}, follow_redirects=False)
+            self.assertEqual((r.status_code, r.headers["location"]), (303, "/bang"))
+            self.assertEqual(self.conn.execute("SELECT role FROM app_user WHERE username = ?", (name,)).fetchone()[0], role)
+            self.assertEqual(self.client.get("/bang").status_code, 200)
 
-    def test_staff_cannot_hide_or_delete_photos(self):
-        pid, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL")
-        auth.set_password(self.conn, "secret1")
-        self.client.post(f"/p/{pid}/sua", data={"hide": "1", "version": ""})
-        self.assertEqual(self.conn.execute("SELECT hidden FROM product WHERE id = ?", (pid,)).fetchone()[0], 0)
+    def test_wrong_password_and_open_redirect(self):
+        self.client.cookies.clear()
+        self.assertEqual(self.client.post("/dang-nhap", data={"username": "user", "password": "no"}).status_code, 401)
+        self.assertEqual(self.client.post("/dang-nhap", data={"username": "nobody", "password": "no"}).status_code, 401)
+        r = self.client.post("/dang-nhap", data={"username": "USER", "password": "user@123", "next": "//evil.com"}, follow_redirects=False)
+        self.assertEqual(r.headers["location"], "/")                                 # name is not case sensitive; no open redirect
+
+    def test_five_wrong_passwords_lock_the_account(self):
+        self.client.cookies.clear()
+        for _ in range(auth.MAX_FAILS):
+            self.client.post("/dang-nhap", data={"username": "user", "password": "no"})
+        r = self.client.post("/dang-nhap", data={"username": "user", "password": "user@123"})
+        self.assertEqual(r.status_code, 401)
+        self.assertIn("khóa", r.text)
+
+    def test_logout(self):
+        self.assertEqual(self.client.post("/dang-xuat", follow_redirects=False).status_code, 303)
+        self.assertEqual(self.client.get("/", follow_redirects=False).status_code, 303)
+
+
+class Roles(Base):
+    ADMIN_ONLY = ("/danh-muc", "/cau-hinh-api", "/cau-hinh-anh", "/he-thong", "/thung-rac", "/gia-hang-loat", "/xuat-csv",
+                  "/tai-khoan", "/cong-thuc-gia")
+
+    def test_staff_gets_403_on_admin_pages_and_can_use_the_rest(self):
+        login_as(self.client, "user")
+        for path in self.ADMIN_ONLY:
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 403, path)
+            self.assertIn("chỉ dành cho admin", r.text)
+        self.assertEqual(self.client.post("/tai-khoan/them", data={"username": "x1", "password": "secret1"}).status_code, 403)
+        self.assertEqual(self.client.post("/cong-thuc-gia", data={"formula": "1", "save": "1"}).status_code, 403)
+        for path in ("/", "/bang", "/them", "/huong-dan", "/doi-mat-khau"):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+        page = self.client.get("/").text
+        self.assertNotIn('href="/danh-muc"', page)
+        self.assertNotIn('href="/tai-khoan"', page)
+
+    def test_staff_cannot_hide_or_delete_photos_or_type_prices(self):
+        pid, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_price=500000)
+        login_as(self.client, "user")
+        r = self.client.get(f"/p/{pid}/sua")
+        self.assertNotIn('name="pot_price"', r.text)
+        version = self.conn.execute("SELECT updated_at FROM product WHERE id = ?", (pid,)).fetchone()[0] or ""
+        self.client.post(f"/p/{pid}/sua", data={"hide": "1", "pot_price": "1", "note": "ok", "version": version})
+        row = self.conn.execute("SELECT hidden, pot_price, note FROM product WHERE id = ?", (pid,)).fetchone()
+        self.assertEqual(tuple(row), (0, 500000, "ok"))                              # note saved; hide and price ignored
+        self.assertNotIn('name="pot_price"', self.client.get("/them").text)
+
+    def test_staff_add_ignores_a_typed_price_and_the_log_names_the_person(self):
+        login_as(self.client, "user")
+        data = {"style": "LL", "flower_code": ["V3"], "flower_spikes": ["1"], "flower_plants": ["3"], "pot_price": "999999"}
+        r = self.client.post("/them", data=data, follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertIsNone(self.conn.execute("SELECT pot_price FROM product").fetchone()[0])
+        pid = self.conn.execute("SELECT id FROM product").fetchone()[0]
+        self.client.post(f"/p/{pid}/sua", data={"note": "đổi", "version": self.conn.execute("SELECT updated_at FROM product").fetchone()[0] or ""})
+        self.assertEqual(db.change_history(self.conn, pid)[0]["user"], "user")
+        self.assertIn("(user", self.client.get(f"/p/{pid}/sua").text)
+
+
+class Accounts(Base):
+    def test_admin_adds_changes_and_locks_accounts(self):
+        r = self.client.post("/tai-khoan/them", data={"username": "lan1", "display_name": "Lan", "password": "abcdef", "role": "staff"},
+                             follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(self.client.post("/tai-khoan/them", data={"username": "lan1", "password": "abcdef"}).status_code, 422)   # duplicate
+        self.assertEqual(self.client.post("/tai-khoan/them", data={"username": "x y", "password": "abcdef"}).status_code, 422)
+        self.assertEqual(self.client.post("/tai-khoan/them", data={"username": "ok1", "password": "123"}).status_code, 422)         # short
+        uid = self.conn.execute("SELECT id FROM app_user WHERE username = 'lan1'").fetchone()[0]
+        other = TestClient(self.client.app)
+        login_as(other, "lan1", "abcdef")
+        self.assertEqual(other.get("/bang").status_code, 200)
+        self.client.post(f"/tai-khoan/{uid}", data={"display_name": "Lan", "role": "staff"})              # no "active" = locked
+        self.assertEqual(other.get("/bang", follow_redirects=False).status_code, 303)                       # old login ended
+        self.assertEqual(login_as(other, "lan1", "abcdef").status_code, 401)
+
+    def test_password_reset_ends_old_logins(self):
+        other = TestClient(self.client.app)
+        login_as(other, "user")
+        uid = self.conn.execute("SELECT id FROM app_user WHERE username = 'user'").fetchone()[0]
+        self.client.post(f"/tai-khoan/{uid}", data={"display_name": "x", "role": "staff", "active": "1", "password": "newpass1"})
+        self.assertEqual(other.get("/bang", follow_redirects=False).status_code, 303)
+        self.assertEqual(login_as(other, "user", "newpass1").status_code, 303)
+
+    def test_last_admin_stays_and_cannot_lock_themselves(self):
+        uid = self.conn.execute("SELECT id FROM app_user WHERE username = 'admin'").fetchone()[0]
+        self.assertEqual(self.client.post(f"/tai-khoan/{uid}", data={"role": "staff", "active": "1"}).status_code, 422)
+        self.assertEqual(self.client.post(f"/tai-khoan/{uid}", data={"role": "admin"}).status_code, 422)
+        self.assertEqual(self.conn.execute("SELECT role, active FROM app_user WHERE id = ?", (uid,)).fetchone()[:], ("admin", 1))
+
+    def test_change_own_password(self):
+        bad = self.client.post("/doi-mat-khau", data={"old": "wrong", "new": "abcdef", "again": "abcdef"})
+        self.assertEqual(bad.status_code, 422)
+        self.assertEqual(self.client.post("/doi-mat-khau", data={"old": "admin@123456", "new": "abcdef", "again": "abcdeg"}).status_code, 422)
+        ok = self.client.post("/doi-mat-khau", data={"old": "admin@123456", "new": "abcdef", "again": "abcdef"}, follow_redirects=False)
+        self.assertEqual(ok.status_code, 303)
+        self.assertEqual(self.client.get("/bang").status_code, 200)                  # still logged in
+        self.assertEqual(login_as(TestClient(self.client.app), "admin", "abcdef").status_code, 303)
+
+
+class Formula(Base):
+    def test_compute(self):
+        fl = [("V3", 2, 3)]                                                         # 3 plants, 6 spikes
+        c = lambda f, pot=500000, style=150000: pricing.compute(f, pot_price=pot, style_price=style, flowers=fl)
+        self.assertEqual(c("gia_chau + gia_kieu * so_canh"), 1400000)
+        self.assertEqual(c("gia_chau + gia_kieu * so_cay"), 950000)
+        self.assertEqual(c("(gia_chau + 100000) / 2"), 300000)
+        self.assertIsNone(c("gia_chau + gia_kieu * so_canh", pot=None))            # a missing input: no guess
+        self.assertIsNone(c("gia_chau + gia_kieu * so_canh", style=None))
+        self.assertEqual(c("gia_chau * 2", style=None), 1000000)                    # style price unused: not needed
+        self.assertIsNone(c("gia_chau / 0"))
+
+    def test_dangerous_or_wrong_formulas_are_refused(self):
+        for bad in ("__import__('os').system('x')", "gia_chau.real", "gia_chau ** 9", "open('f')", "x + 1", "", "1 +", "'a'",
+                    "gia_chau if 1 else 2", "[1]", "a" * 300, "lambda: 1", "True"):
+            self.assertIsNotNone(pricing.check(bad), bad)
+        self.assertIsNone(pricing.check("gia_chau + gia_kieu * so_canh"))
+        self.assertIsNone(pricing.check("-(so_cay + 2.5) * 3"))
+
+    def test_page_saves_previews_and_rejects(self):
+        self.assertIn("gia_chau + gia_kieu * so_canh", self.client.get("/cong-thuc-gia").text)
+        self.assertEqual(self.client.post("/cong-thuc-gia", data={"formula": "gia_chau +", "save": "1"}).status_code, 422)
+        self.assertEqual(self.client.post("/cong-thuc-gia", data={"formula": "gia_chau * 3"}).status_code, 200)    # preview only
+        self.assertEqual(pricing.formula(self.conn), "gia_chau + gia_kieu * so_canh")
+        r = self.client.post("/cong-thuc-gia", data={"formula": "gia_chau * 3", "save": "1"}, follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(pricing.formula(self.conn), "gia_chau * 3")
+
+    def test_reference_price_shows_in_table_detail_list_and_never_goes_out(self):
+        self.client.post("/danh-muc", data={"kind": "style", "code": ["TT", "TC", "LL"], "name": ["Truyền thống", "Tiểu cảnh", "Leo lũa"],
+                                            "active": ["TT", "TC", "LL"], "price": ["150.000", "", ""]})
+        self.assertEqual(self.conn.execute("SELECT price FROM category WHERE code = 'TT'").fetchone()[0], 150000)
+        pid, code = db.create_arrangement(self.conn, [("V3", 2, 3)], "TT", pot_price=500000)
+        for page in (f"/p/{pid}", "/", "/bang"):
+            self.assertIn("1.400.000 đ", self.client.get(page).text, page)          # 500.000 + 150.000 * 6 spikes
+        self.assertIn("500.000", self.client.get("/bang").text)                     # the pot-price column
+        other, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_price=500000)       # style LL has no price: "—"
+        self.assertIn("Giá tham khảo: —", self.client.get(f"/p/{other}").text)
+        from app import search
+        self.assertNotIn("1.400.000", search.detail(self.conn, pid)["text"])         # not in the customer description
+        csv = self.client.get("/xuat-csv").text
+        self.assertNotIn("1400000", csv)
+        self.assertNotIn("500000", csv)
+        self.assertNotIn("Giá", csv)
+
+    def test_style_price_must_be_a_number(self):
+        r = self.client.post("/danh-muc", data={"kind": "style", "code": ["TT"], "name": ["Truyền thống"], "active": ["TT"], "price": ["abc"]})
+        self.assertEqual(r.status_code, 422)
+
+
+if __name__ == "__main__":
+    unittest.main()

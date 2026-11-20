@@ -97,4 +97,4 @@ tailscale serve --bg 8000
 
 Tailscale in ra địa chỉ dạng `https://tenmay.tailnet.ts.net`. Điện thoại nhân viên cần cài Tailscale và đăng nhập cùng tài khoản.
 
-**Lưu ý:** qua `tailscale serve`, yêu cầu đến từ chính máy cửa hàng nên luật "Tailscale chỉ gọi API" không áp dụng. Vì vậy **đặt mật khẩu chủ trước** (bấm đúp `scripts\dat_mat_khau.bat`), để các trang cấu hình, danh mục, hệ thống và việc xóa ảnh, ẩn mẫu vẫn cần đăng nhập. Tắt: `tailscale serve reset`.
+**Lưu ý:** qua `tailscale serve`, yêu cầu đến từ chính máy cửa hàng nên luật "Tailscale chỉ gọi API" không áp dụng. Vì vậy **đổi mật khẩu mặc định của `admin` và `user` trước** (bấm tên ở góc phải trên, hoặc `/tai-khoan`). Mọi trang đều cần đăng nhập, trang cấu hình và danh mục chỉ admin vào được. Tắt: `tailscale serve reset`.

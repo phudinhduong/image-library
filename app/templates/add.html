@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Thêm mẫu mới · Kho ảnh chậu lan{% endblock %}
+{% block title %}Thêm mẫu · Kho ảnh chậu lan{% endblock %}
 
 {% macro flower_row(code, spikes, plants) %}
 <div class="fl">
@@ -19,7 +19,7 @@
 {% block body %}
 <div class="crumb"><a class="back" href="/">← Danh sách</a></div>
 <main class="addform">
-  <h1>Thêm mẫu mới</h1>
+  <h1>Thêm mẫu</h1>
   {% if errors %}
   <ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
   {% endif %}
@@ -36,10 +36,17 @@
     {% endif %}
     <fieldset>
       <legend>Ảnh</legend>
-      <p class="hint">Bấm nhiều lần để thêm từng ảnh. Ảnh có thiệp hoặc tên khách: tick <strong>Chỉ nội bộ</strong> để không gửi khách, không đăng.</p>
+      <p class="hint">Kéo thả nhiều ảnh vào khung, chọn nhiều ảnh cùng lúc, hoặc chụp từng tấm (bấm nhiều lần để thêm). Ảnh có thiệp hoặc tên khách: tick <strong>Chỉ nội bộ</strong> để không gửi khách, không đăng.</p>
       {% if errors and form.flowers %}<p class="hint warn">Trình duyệt không giữ lại ảnh đã chọn, hãy chọn lại ảnh.</p>{% endif %}
-      <label class="photobtn">📷 Chụp hoặc chọn ảnh
-        <input type="file" class="vh" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-main data-position-name="position" data-default-position="{{ default_position }}" data-logo-name="logo_mode" data-logo-pos-name="logo_pos" data-has-logo="{{ 1 if logo.has else 0 }}" data-default-logo="{{ logo.mode }}" data-default-logo-pos="{{ logo.position }}"></label>
+      <div class="dropbox">
+        <p class="dropnote">Kéo ảnh thả vào đây</p>
+        <div class="photobtns">
+          <label class="photobtn">📷 Chụp ảnh
+            <input type="file" class="vh" id="photocam" accept="image/*" capture="environment"></label>
+          <label class="photobtn">🖼 Chọn ảnh
+            <input type="file" class="vh" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-main data-position-name="position" data-default-position="{{ default_position }}" data-logo-name="logo_mode" data-logo-pos-name="logo_pos" data-has-logo="{{ 1 if logo.has else 0 }}" data-default-logo="{{ logo.mode }}" data-default-logo-pos="{{ logo.position }}"></label>
+        </div>
+      </div>
       <ul id="previews" class="previews"></ul>
     </fieldset>
 

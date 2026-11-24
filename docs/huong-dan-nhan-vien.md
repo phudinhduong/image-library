@@ -25,7 +25,7 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ 
 3. **Chép tất cả mô tả** rồi dán vào Zalo. Ảnh: trên máy tính giữ chuột kéo từng ảnh thả vào Zalo (nhiều ảnh thì **Tải ZIP**); trên điện thoại nhấn giữ từng ảnh để lưu.
 4. Gửi xong bấm **Bỏ chọn tất cả**.
 
-## 3. Thêm mẫu mới
+## 3. Thêm mẫu
 
 1. Bấm **Thêm** trên thanh trên cùng.
 2. Chọn **kiểu trồng**.

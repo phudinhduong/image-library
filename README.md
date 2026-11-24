@@ -81,7 +81,7 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 | Địa chỉ | Việc |
 |---|---|
 | `/` | Tra cứu: tìm, lọc, xem ảnh, chép mô tả |
-| `/them` | Thêm mẫu mới, nhập bằng một dòng như `242 mini 4 bầu - tc - anh khanh` hoặc điền từng ô (mã sẽ cấp hiện trước khi lưu, cảnh báo ảnh trùng, chọn góc chèn mã cho từng ảnh) |
+| `/them` | Thêm mẫu, nhập bằng một dòng như `242 mini 4 bầu - tc - anh khanh` hoặc điền từng ô (mã sẽ cấp hiện trước khi lưu, cảnh báo ảnh trùng, chọn góc chèn mã cho từng ảnh) |
 | `/bang` | Bảng nội bộ: cả kho dạng bảng, tìm, lọc, sắp xếp, chọn cột; chủ xuất CSV theo bộ lọc |
 | `/p/<id>/sua` | Sửa mẫu và ảnh (đổi ảnh chính, góc chèn mã, xóa, thêm) |
 | `/danh-muc` | Thêm hoặc ẩn kiểu trồng, loại chậu, thợ làm; điền màu cho mã hoa (mã không đổi và không xóa được) |

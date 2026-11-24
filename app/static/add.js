@@ -295,8 +295,8 @@
   }
 
   setInternal = on => { items.forEach(it => { it.internal = on; }); render(); };
-  input.addEventListener('change', () => {
-    const bad = [], ok = [...input.files].filter(f => {
+  const take = files => {
+    const bad = [], ok = [...files].filter(f => {
       if (!/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name)) { bad.push(`Ảnh «${f.name}»: chỉ nhận JPG, PNG, WEBP, HEIC`); return false; }
       if (f.size > 40 << 20) { bad.push(`Ảnh «${f.name}» quá lớn (tối đa 40 MB)`); return false; }
       return true;
@@ -309,5 +309,22 @@
     items = items.concat(added);
     render();
     added.forEach(check);
+    form?.dispatchEvent(new Event('change'));               // counts as an edit (leave-page warning)
+  };
+  // Three ways in: the file picker (several at once), the camera button (one shot at a time), or dragging files onto the box.
+  input.addEventListener('change', () => take(input.files));
+  const cam = $('#photocam');
+  cam?.addEventListener('change', () => { take(cam.files); cam.value = ''; });
+  const zone = input.closest('fieldset') || input.parentElement;
+  let depth = 0;                                              // dragenter/leave also fire for children: count them
+  zone.addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { depth++; zone.classList.add('dragging'); } });
+  zone.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; zone.classList.remove('dragging'); } });
+  zone.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  zone.addEventListener('drop', e => {
+    if (!e.dataTransfer?.files.length) return;
+    e.preventDefault(); depth = 0; zone.classList.remove('dragging');
+    take(e.dataTransfer.files);
   });
+  // A file dropped beside the box would make the browser open it and leave the page: ignore drops elsewhere.
+  for (const t of ['dragover', 'drop']) window.addEventListener(t, e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
 })();

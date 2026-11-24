@@ -346,8 +346,8 @@ table.bang td[data-col="flower"] { white-space: normal; min-width: 160px; }
 .okmsg .btn { margin-left: 8px; min-height: 36px; }
 /* add page, phone first: 16px inputs (iOS zooms into anything smaller), big photo button, entry-mode switch */
 .addform input, .addform select, .addform textarea { font-size: 16px; }
-.addform label.photobtn { display: flex; align-items: center; justify-content: center; min-height: 64px; margin: 8px 0;
-                          border: 2px dashed var(--accent); border-radius: 12px; color: var(--accent); font-size: 17px; font-weight: 600; cursor: pointer; }
+.addform label.photobtn { display: flex; align-items: center; justify-content: center; min-height: 64px; margin: 0;
+                          border: 2px solid var(--accent); border-radius: 12px; color: var(--accent); font-size: 17px; font-weight: 600; cursor: pointer; }
 .addform label.photobtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .modes { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 8px; }
@@ -359,3 +359,8 @@ table.bang td[data-col="flower"] { white-space: normal; min-width: 160px; }
 /* who is logged in + logout */
 .whoami { display: flex; gap: .5rem; align-items: center; margin: 0 0 0 auto; }
 .whoami a { color: inherit; font-size: .9em; }
+.dropbox { border: 2px dashed var(--line); border-radius: 12px; padding: 10px; margin: 8px 0; text-align: center; }
+.dropnote { display: none; margin: 4px 0 10px; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .dropnote { display: block; } }      /* a mouse can drag; a phone cannot */
+.photobtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dragging .dropbox { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }

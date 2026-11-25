@@ -141,6 +141,18 @@ class LayoutDrawing(unittest.TestCase):
             self.assertTrue(0 <= white[1] and white[3] <= self.base.height)
             self.assertEqual(out.getpixel(((logo_box[0] + logo_box[2]) // 2, (logo_box[1] + logo_box[3]) // 2)), (30, 80, 60))
 
+    def test_flat_photo_keeps_the_logo_above_the_code(self):
+        """The default layout on a landscape photo: the logo is tall for its height and would cover the code.
+        The code stays at the bottom and the logo moves up, never the code above the logo."""
+        for size in ((1600, 1204), (1200, 1200), (1000, 1500)):
+            base = Image.new("RGB", size, BLUE)
+            out = layout.render(base, "V3-LL-9001", lay(logo={"mode": "color"}, code={"rule": False}), self.logo)
+            greens = [(x, y) for y in range(0, size[1], 2) for x in range(0, size[0], 2) if out.getpixel((x, y)) == (30, 80, 60)]
+            white = white_bbox(out)
+            self.assertTrue(greens and white, size)
+            self.assertLess(max(y for _, y in greens), white[1], size)             # the whole logo is above the code text
+            self.assertGreater(white[1], size[1] * 0.85, size)                      # and the code is still at the bottom
+
     def test_code_styles_draw_around_the_chosen_centre(self):
         for style in ("text", "pill", "tag"):
             conf = lay(code={"style": style, "x": 0.4, "y": 0.3, "size": 6})

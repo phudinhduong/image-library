@@ -15,6 +15,9 @@ STATE = {"running": False, "done": 0, "total": 0, "errors": [], "finished": None
 _lock = threading.Lock()
 
 
+DRAWING = "2"          # change this when layout.render draws differently, so every picture is drawn again once at the next start
+
+
 def signature(conn, photos_root):
     """What the sendable pictures should look like right now: the layout plus the logo file. Stored in
     setting.layout_applied once every picture has been drawn that way."""
@@ -23,7 +26,7 @@ def signature(conn, photos_root):
         logo = f"{st.st_mtime_ns}:{st.st_size}"
     except OSError:
         logo = "none"
-    return hashlib.sha1((json.dumps(layout.load(conn), sort_keys=True) + logo).encode()).hexdigest()
+    return hashlib.sha1((DRAWING + json.dumps(layout.load(conn), sort_keys=True) + logo).encode()).hexdigest()
 
 
 def start_if_stale(db_path, photos_root):

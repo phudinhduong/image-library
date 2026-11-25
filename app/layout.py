@@ -135,8 +135,10 @@ def _slot_xy(slot, w, h, W, H, margin):
     return x, (margin if v == "top" else H - h - margin)
 
 
-def draw_logo(img, logo, cfg, mode, slot, margin):
-    """Paste the logo (RGBA image). Returns (new image, box). Never taller than 30% of the picture."""
+def draw_logo(img, logo, cfg, mode, slot, margin, clear=None):
+    """Paste the logo (RGBA image). Returns (new image, box). Never taller than 30% of the picture.
+    clear: the box the code will take. If the logo would cover it, the logo moves away from it on the side it was
+    asked to be (logo above the code stays above), so a flat photo never turns "logo over code" upside down."""
     W, H = img.size
     w = max(24, round(W * cfg["w"] / 100))
     h = round(logo.height * w / logo.width)
@@ -146,6 +148,13 @@ def draw_logo(img, logo, cfg, mode, slot, margin):
     w, h = lg.size
     alpha = lg.getchannel("A").point(lambda v: v * cfg["opacity"] // 100)
     x, y = _slot_xy(slot, w, h, W, H, margin) if slot else _place(cfg["x"], cfg["y"], w, h, W, H)
+    if clear:
+        gap = round(min(W, H) * 0.015)
+        ccy = (clear[1] + clear[3]) / 2
+        if (x < clear[2] + gap and x + w > clear[0] - gap and y < clear[3] + gap and y + h > clear[1] - gap
+                and abs(y + h / 2 - ccy) > H * 0.02):                      # (the same height: draw_code decides)
+            y = clear[1] - gap - h if y + h / 2 < ccy else clear[3] + gap
+            y = max(0, min(H - h, y))
     out = img.copy()
     if mode == "white":
         shadow = alpha.filter(ImageFilter.GaussianBlur(max(1, w // 90))).point(lambda a: a * 6 // 10)
@@ -205,15 +214,22 @@ def _code_tile(code, cfg, size, max_w):
     return small, (ox // SCALE, oy // SCALE, round(w / SCALE), round(h / SCALE))
 
 
-def draw_code(img, code, cfg, corner, margin, avoid=None):
-    """Draw the code block. corner overrides the layout position; `avoid` (a logo box) is never covered:
-    the block moves just above it (lower half of the picture) or just below it (upper half)."""
+def _code_geometry(img, code, cfg, corner, margin):
+    """The code tile and where its block goes: (tile, (ox, oy, w, h), x, y)."""
     W, H = img.size
     tile, (ox, oy, w, h) = _code_tile(code, cfg, max(10, round(W * cfg["size"] / 100)), W - 2 * margin)
     if corner:
         x, y = _slot_xy(corner, w, h, W, H, margin)
     else:
         x, y = _place(cfg["x"], cfg["y"], w, h, W, H)
+    return tile, (ox, oy, w, h), x, y
+
+
+def draw_code(img, code, cfg, corner, margin, avoid=None, geometry=None):
+    """Draw the code block. corner overrides the layout position; `avoid` (a logo box) is never covered:
+    the block moves just above it (lower half of the picture) or just below it (upper half)."""
+    W, H = img.size
+    tile, (ox, oy, w, h), x, y = geometry or _code_geometry(img, code, cfg, corner, margin)
     if avoid:
         gap = round(min(W, H) * 0.015)
         if x < avoid[2] + gap and x + w > avoid[0] - gap and y < avoid[3] + gap and y + h > avoid[1] - gap:
@@ -231,8 +247,10 @@ def render(img, code, layout, logo=None, *, enabled=True, mode=None, slot=None, 
     margin = round(min(img.size) * 0.035)
     lg, cd = layout["logo"], layout["code"]
     box = None
+    geo = _code_geometry(img, code, cd, corner, margin) if enabled and cd["on"] else None
     if logo is not None and (lg["on"] if mode is None else mode != "none"):
-        img, box = draw_logo(img, logo, lg, mode or lg["mode"], slot, margin)
-    if enabled and cd["on"]:
-        img = draw_code(img, code, cd, corner, margin, avoid=box)
+        clear = (geo[2], geo[3], geo[2] + geo[1][2], geo[3] + geo[1][3]) if geo else None
+        img, box = draw_logo(img, logo, lg, mode or lg["mode"], slot, margin, clear)
+    if geo:
+        img = draw_code(img, code, cd, corner, margin, avoid=box, geometry=geo)
     return img

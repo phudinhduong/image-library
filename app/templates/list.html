@@ -51,7 +51,8 @@
         <option value="">Mới nhất</option>
         <option value="gia-tang" {% if sort == 'gia-tang' %}selected{% endif %}>Giá chậu tăng dần</option>
         <option value="gia-giam" {% if sort == 'gia-giam' %}selected{% endif %}>Giá chậu giảm dần</option>
-      </select></p>
+      </select>
+      <button type="button" class="ghostbtn smallbtn pickmode" data-pickmode><span class="off">☑ Chọn nhiều</span><span class="on">Xong chọn</span></button></p>
     {% if items %}
     <ul class="grid">
       {% for it in items %}
@@ -67,8 +68,7 @@
           {% endif %}
           <strong>{{ it.code }}</strong>
           <span class="name">{{ it.name }}</span>
-          <span class="price" title="Giá chậu hoa tham khảo">{{ it.price }}</span>
-          <span class="hint sub">Hoa {{ it.flower_price }} · Chậu {{ it.pot_price }}</span>
+          {% if it.price != '—' %}<span class="price" title="Giá chậu hoa tham khảo">{{ it.price }}</span>{% else %}<span class="hint sub">Chưa có giá</span>{% endif %}
         </a>
       </li>
       {% endfor %}

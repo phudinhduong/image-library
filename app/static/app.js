@@ -10,6 +10,8 @@
   function refreshPicks() {
     const ids = picked();
     document.querySelectorAll('[data-pick]').forEach(cb => { cb.checked = ids.includes(+cb.dataset.pick); });
+    if (ids.length) document.body.classList.add('picking');      // keep the tick boxes visible while something is selected
+    document.body.classList.toggle('haspick', ids.length > 0 && !onBatchPage);
     const bar = $('#pickbar');
     if (!bar) return;
     bar.hidden = !ids.length || onBatchPage;
@@ -24,6 +26,8 @@
     savePicked(ids); refreshPicks();
   });
   document.addEventListener('click', e => {
+    document.querySelectorAll('.navmore[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });   // menu closes on outside tap
+    if (e.target.closest('[data-pickmode]')) { document.body.classList.toggle('picking'); return; }
     if (e.target.closest('[data-unpick-all]')) {
       savePicked([]); refreshPicks();
       if (onBatchPage) location.href = '/gui-loat';

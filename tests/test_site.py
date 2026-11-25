@@ -25,8 +25,8 @@ class WebCase(unittest.TestCase):
 class Layout(WebCase):
     def test_every_page_has_header_nav_and_footer(self):
         pid, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL")
-        for url, current in (("/", "Tra cứu"), (f"/p/{pid}", "Tra cứu"), ("/them", "Thêm"), ("/danh-muc", "Danh mục"),
-                             ("/he-thong", "Hệ thống"), ("/huong-dan", "Hệ thống")):
+        for url, current in (("/", "Tra cứu"), (f"/p/{pid}", "Tra cứu"), ("/them", "Thêm"), ("/danh-muc", "Quản trị"),
+                             ("/he-thong", "Quản trị"), ("/huong-dan", "Quản trị")):
             r = self.client.get(url)
             self.assertEqual(r.status_code, 200, url)
             for href in ('href="/"', 'href="/them"', 'href="/danh-muc"', 'href="/he-thong"', 'href="/huong-dan"'):
@@ -43,6 +43,14 @@ class Layout(WebCase):
         text = self.client.get("/").text
         self.assertIn("Sao lưu gần nhất", text)
         self.assertIn('class="chip ok"', text)
+
+    def test_backup_chip_only_for_admin_and_admin_menu_grouped(self):
+        from tests import login_as
+        self.assertIn('class="navmore"', self.client.get("/").text)
+        login_as(self.client, "user")
+        page = self.client.get("/").text
+        self.assertNotIn("sao lưu", page.lower())
+        self.assertNotIn("navmore", page)
 
     def test_backup_state_thresholds(self):
         today = date(2026, 11, 12)

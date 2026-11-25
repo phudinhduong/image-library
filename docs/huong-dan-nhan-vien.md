@@ -20,7 +20,7 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ 
 
 ## Gửi nhiều mẫu một lần
 
-1. Ở trang tra cứu, tick **ô vuông ở góc ảnh** các mẫu muốn gửi (tick được qua nhiều lần tìm).
+1. Ở trang tra cứu, bấm **☑ Chọn nhiều** (ô vuông hiện ở góc ảnh), tick các mẫu muốn gửi (tick được qua nhiều lần tìm). Xong thì bấm **Xong chọn**. Ở trang một mẫu, tick **Gửi loạt** ở thanh nút dưới cùng.
 2. Bấm **Gửi loạt** ở thanh dưới cùng.
 3. **Chép tất cả mô tả** rồi dán vào Zalo. Ảnh: trên máy tính giữ chuột kéo từng ảnh thả vào Zalo (nhiều ảnh thì **Tải ZIP**); trên điện thoại nhấn giữ từng ảnh để lưu.
 4. Gửi xong bấm **Bỏ chọn tất cả**.

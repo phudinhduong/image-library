@@ -115,8 +115,6 @@ def search(conn, *, page=1, show_hidden=False, sort="", **filters):
               "hidden": bool(r["hidden"]),
               "price": pricing.money(pricing.compute(formula, pot_price=r["pot_price"], style_price=r["style_price"],
                                                      flowers=flowers[r["id"]])),
-              "flower_price": pricing.money(pricing.compute(formula, pot_price=0, style_price=r["style_price"], flowers=flowers[r["id"]])),
-              "pot_price": pricing.money(r["pot_price"]),
               "name": display_name(r["style_name"], flowers[r["id"]], r["pot_name"])} for r in rows]
     return items, total
 

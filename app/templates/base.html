@@ -24,10 +24,13 @@
       <a href="/" {% if path == '/' or path.startswith('/p/') %}aria-current="page"{% endif %}>Tra cứu</a>
       <a href="/bang" {% if path.startswith('/bang') %}aria-current="page"{% endif %}>Bảng</a>
       <a href="/them" {% if path.startswith('/them') %}aria-current="page"{% endif %}>Thêm<span class="long"> mẫu</span></a>
-      {% if is_admin %}<a href="/danh-muc" {% if path.startswith('/danh-muc') %}aria-current="page"{% endif %}>Danh mục</a>
-      <a href="/cong-thuc-gia" {% if path.startswith('/cong-thuc-gia') %}aria-current="page"{% endif %}>Công thức giá</a>
-      <a href="/tai-khoan" {% if path.startswith('/tai-khoan') %}aria-current="page"{% endif %}>Tài khoản</a>
-      <a href="/he-thong" {% if path.startswith('/he-thong') or path.startswith('/huong-dan') %}aria-current="page"{% endif %}>Hệ thống</a>{% endif %}
+      {% if is_admin %}<details class="navmore"><summary {% if path.startswith(('/danh-muc', '/cong-thuc-gia', '/tai-khoan', '/he-thong', '/huong-dan')) %}aria-current="page"{% endif %}>Quản trị</summary>
+        <div class="navpanel">
+          <a href="/danh-muc">Danh mục</a>
+          <a href="/cong-thuc-gia">Công thức giá</a>
+          <a href="/tai-khoan">Tài khoản</a>
+          <a href="/he-thong">Hệ thống</a>
+        </div></details>{% endif %}
     </nav>
     <form method="post" action="/dang-xuat" class="whoami">
       <a href="/doi-mat-khau" title="Đổi mật khẩu">{{ me.display_name or me.username }}{% if is_admin %} (admin){% endif %}</a>
@@ -41,7 +44,7 @@
 {% set foot = footer() %}
 <footer class="site-foot">
   <div class="foot-in">
-    <span class="chip {{ foot.backup_state }}">{{ foot.backup_text }}</span>
+    {% if is_admin %}<a class="chip {{ foot.backup_state }}" href="/he-thong">{{ foot.backup_text }}</a>{% endif %}
     {% if foot.count is not none %}<span class="muted">{{ foot.count }} mẫu</span>{% endif %}
     <span class="spacer"></span>
     <button type="button" class="themebtn" id="themebtn" aria-label="Giao diện sáng, tối hoặc theo hệ thống">Giao diện: Tự động</button>

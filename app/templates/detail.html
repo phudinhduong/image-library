@@ -15,14 +15,6 @@
     <div class="total"><dt>Giá chậu hoa tham khảo</dt><dd>{{ p.ref_price }}</dd></div>
   </dl>
 
-  <div class="actions">
-    <button type="button" data-copy="{{ p.text }}">Chép mô tả</button>
-    <a class="btn ghost" href="/p/{{ p.id }}/sua">Sửa</a>
-    <label class="btn ghost pickbtn"><input type="checkbox" data-pick="{{ p.id }}"> Chọn gửi loạt</label>
-    {% if p.photos %}<button type="button" id="share" data-photos="{{ p.photos | join(',') }}">Gửi ảnh</button>{% endif %}
-  </div>
-  <p id="msg" role="status"></p>
-
   {% for code in p.photos %}
   <figure>
     {% set d = p.dims[code] %}
@@ -42,5 +34,14 @@
     <tfoot><tr><td colspan="2">Tổng</td><td>{{ p.plants }} cây</td><td>{{ p.spikes }} vòi</td></tr></tfoot>
   </table>
   {% if p.note %}<p class="note">{{ p.note }}</p>{% endif %}
+  <div class="actbar">
+    <p id="msg" role="status"></p>
+    <div class="actions">
+      <button type="button" data-copy="{{ p.text }}">Chép mô tả</button>
+      {% if p.photos %}<button type="button" id="share" data-photos="{{ p.photos | join(',') }}">Gửi ảnh</button>{% endif %}
+      <a class="btn ghost" href="/p/{{ p.id }}/sua">Sửa</a>
+      <label class="btn ghost pickbtn"><input type="checkbox" data-pick="{{ p.id }}"> Gửi loạt</label>
+    </div>
+  </div>
 </main>
 {% endblock %}

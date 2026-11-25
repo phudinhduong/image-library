@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import api, auth, batch, catalog, db, entry, images, layout, pricing, quick, rerender, search, settings, system
+from app import api, auth, batch, catalog, db, entry, images, layout, pricing, quick, recode, rerender, search, settings, system
 
 HERE = Path(__file__).parent
 # /bang columns: (key, title, sortable, shown at first)
@@ -360,7 +360,7 @@ def create_app(db_path=None, photos_root=None):
             v = search.edit_view(conn, from_)
             if v is None:
                 raise HTTPException(404, "Không tìm thấy sản phẩm")
-            form.update(style=v["style"] or "", pot=v["pot_type"], maker=v["maker"], pot_price=_money(v["pot_price"]), note=v["note"],
+            form.update(style=v["style"] or "", pot=v["pot_type"], maker=v["maker"], pot_price=_money(v["pot_price"]), note=v["note"], extras=v["extras"],
                         flowers=[(f["code"], str(f["spikes"]), str(f["plants"])) for f in v["flowers"]],
                         from_id=from_, from_code=v["code"], from_photos=len(v["photos"]),
                         hide_old=not same, copy_photos=bool(v["photos"]) and not same)
@@ -418,7 +418,7 @@ def create_app(db_path=None, photos_root=None):
     @app.post("/them")
     def add_submit(request: Request, style: str = Form(""), pot_type: str = Form(""), maker: str = Form(""),
                    flower_code: list[str] = Form([]), flower_spikes: list[str] = Form([]),
-                   flower_plants: list[str] = Form([]), pot_price: str = Form(""), note: str = Form(""),
+                   flower_plants: list[str] = Form([]), pot_price: str = Form(""), note: str = Form(""), extra: list[str] = Form([]),
                    photos: list[UploadFile] = File([]), internal: list[int] = Form([]), main: int = Form(0),
                    from_id: int = Form(0), hide_old: str = Form(""), copy_photos: str = Form(""),
                    position: list[str] = Form([]), logo_mode: list[str] = Form([]), logo_pos: list[str] = Form([]),
@@ -430,7 +430,7 @@ def create_app(db_path=None, photos_root=None):
         errors += [e for e in (e1,) if e]
         if not style:
             errors.append("Chọn kiểu trồng")
-        form = {"style": style, "pot": pot_type, "maker": maker, "pot_price": pot_price, "note": note,
+        form = {"style": style, "pot": pot_type, "maker": maker, "pot_price": pot_price, "note": note, "extras": extra,
                 "flowers": list(zip(flower_code, flower_spikes, flower_plants)) or [("", "1", "")],
                 "from_id": from_id, "hide_old": bool(hide_old), "copy_photos": bool(copy_photos)}
         old = search.edit_view(conn, from_id) if from_id else None
@@ -444,7 +444,7 @@ def create_app(db_path=None, photos_root=None):
                 return render_add(request, conn, form, errors, 422, kept)
             try:
                 pid, _ = db.create_arrangement(conn, flowers, style, pot_type=pot_type or None, pot_price=pot,
-                                               note=note.strip() or None, maker=maker or None)
+                                               note=note.strip() or None, maker=maker or None, extras=extra)
             except ValueError as e:                          # tampered values: unknown style or pot type
                 return render_add(request, conn, form, [str(e)], 422, kept)
             if old and copy_photos:                          # reuse the old photos: re-stamped with the new code
@@ -564,6 +564,28 @@ def create_app(db_path=None, photos_root=None):
             raise HTTPException(404)
         return FileResponse(photos_root / rel, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
+    @app.post("/p/{pid}/kieu")
+    def edit_style(request: Request, pid: int, style: str = Form(""), extra: list[str] = Form([]), conn=Depends(get_conn)):
+        """Change the planting style (the code changes with it) and/or the ticked price adjustments of a product."""
+        v = search.edit_view(conn, pid)
+        if v is None:
+            raise HTTPException(404, "Không tìm thấy sản phẩm")
+        ip = who(request)
+        try:
+            new_code = recode.change_style(conn, photos_root, pid, style) if style and style != v["style"] else None
+        except (ValueError, OSError) as e:
+            return render_edit(request, conn, pid, [str(e)], status=422)
+        known = {c for c, _ in search.filter_options(conn)["extras"]} | set(v["extras"])      # a hidden adjustment already on the product stays
+        extra = [c for c in extra if c in known]
+        if sorted(extra) != sorted(v["extras"]):
+            with db.transaction(conn):
+                db.set_extras(conn, pid, extra)
+                conn.execute("UPDATE product SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (pid,))
+            db.log_change(conn, pid, "extras", ", ".join(v["extras"]), ", ".join(extra), *ip)
+        if new_code:
+            db.log_change(conn, pid, "style", f"{v['style']} ({v['code']})", f"{style} ({new_code})", *ip)
+        return RedirectResponse(f"/p/{pid}/sua?saved=1" + ("&embed=1" if request.query_params.get("embed") else ""), status_code=303)
+
     @app.post("/p/{pid}/sua")
     def edit_submit(request: Request, pid: int, pot_type: str = Form(""), maker: str = Form(""), pot_price: str = Form(""),
                     note: str = Form(""), hide: str = Form(""), version: str = Form(""),
@@ -674,7 +696,7 @@ def create_app(db_path=None, photos_root=None):
                      new_price: str = Form(""), conn=Depends(get_conn)):
         if kind not in catalog.KINDS:
             raise HTTPException(404)
-        prices = dict(zip(code, price)) if kind == "style" and len(price) == len(code) else None
+        prices = dict(zip(code, price)) if kind in catalog.PRICED and len(price) == len(code) else None
         errors = catalog.save(conn, kind, [(c, n, c in active) for c, n in zip(code, name)], new_code, new_name,
                               prices=prices, new_price=new_price)
         if errors:

@@ -255,7 +255,7 @@ def register(app, get_conn, photos_root):
             try:
                 pid, code = db.create_arrangement(conn, [tuple(x) for x in parsed["flowers"]], parsed["style"],
                                                   pot_type=parsed["pot_type"], note=parsed["note"] or None,
-                                                  maker=parsed["maker"])
+                                                  maker=parsed["maker"], extras=parsed["extras"])
                 conn.execute("INSERT INTO quick_entry (message_id, product_id, text, sender) VALUES (?,?,?,?)",
                              (message_id, pid, text, sender))
             except (ValueError, sqlite3.IntegrityError) as e:

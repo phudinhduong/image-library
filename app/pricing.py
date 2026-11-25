@@ -59,16 +59,19 @@ def _eval(n, v):
     return OPS[type(n.op)](_eval(n.left, v), _eval(n.right, v))
 
 
-def compute(formula, *, pot_price, style_price, flowers):
+def compute(formula, *, pot_price, style_price, flowers, extras=()):
     """Whole-VND price, or None if an input the formula uses is missing or the formula cannot be calculated.
-    flowers = [(code, spikes, plants), ...]."""
-    values = {"gia_chau": pot_price, "gia_kieu": style_price,
-              "so_cay": sum(p for _, _, p in flowers), "so_canh": sum(s * p for _, s, p in flowers)}
+    flowers = [(code, spikes, plants), ...]; extras = [(code, name, price per spike)] added on top of the formula."""
+    spikes = sum(s * p for _, s, p in flowers)
+    values = {"gia_chau": pot_price, "gia_kieu": style_price, "so_cay": sum(p for _, _, p in flowers),
+              "so_canh": spikes}
     try:
         tree = _tree(formula)
         if any(isinstance(n, ast.Name) and values[n.id] is None for n in ast.walk(tree)):
             return None
-        return int(_eval(tree, values))
+        if any(price is None for _, _, price in extras):      # a ticked adjustment with no price yet: no guess
+            return None
+        return int(_eval(tree, values)) + sum(price for _, _, price in extras) * spikes
     except (ValueError, ZeroDivisionError, OverflowError):
         return None
 

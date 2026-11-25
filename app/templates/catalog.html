@@ -13,7 +13,7 @@
     <form method="post" action="/danh-muc#{{ sec.kind }}">
       <input type="hidden" name="kind" value="{{ sec.kind }}">
       <table class="cat">
-        <thead><tr>{% if sec.kind != 'flower' %}<th>Thứ tự</th>{% endif %}<th>Mã</th><th>{{ sec.name_label }}</th><th>Số mẫu</th>{% if sec.kind == 'style' %}<th>Giá một cành (đ)</th>{% endif %}{% if sec.kind != 'flower' %}<th>Đang dùng</th>{% endif %}</tr></thead>
+        <thead><tr>{% if sec.kind != 'flower' %}<th>Thứ tự</th>{% endif %}<th>Mã</th><th>{{ sec.name_label }}</th><th>Số mẫu</th>{% if sec.kind in ('style', 'extra') %}<th>Giá một cành (đ)</th>{% endif %}{% if sec.kind != 'flower' %}<th>Đang dùng</th>{% endif %}</tr></thead>
         <tbody>
           {% for r in sec.rows %}
           <tr>
@@ -21,7 +21,7 @@
             <td><strong>{{ r.code }}</strong><input type="hidden" name="code" value="{{ r.code }}"></td>
             <td><input name="name" value="{{ r.name }}" aria-label="Tên của {{ r.code }}"></td>
             <td>{{ r.used }}</td>
-            {% if sec.kind == 'style' %}<td><input name="price" value="{{ r.price if r.price is not none else '' }}" inputmode="numeric" aria-label="Giá của {{ r.code }}"></td>{% endif %}
+            {% if sec.kind in ('style', 'extra') %}<td><input name="price" value="{{ r.price if r.price is not none else '' }}" inputmode="numeric" aria-label="Giá của {{ r.code }}"></td>{% endif %}
             {% if sec.kind != 'flower' %}<td><input type="checkbox" name="active" value="{{ r.code }}" data-used="{{ r.used }}" {% if r.active %}checked{% endif %} aria-label="{{ r.code }} đang dùng"></td>{% endif %}
           </tr>
           {% endfor %}
@@ -31,7 +31,7 @@
       <div class="two">
         <label><span>Mã</span><input name="new_code" maxlength="{{ sec.max_code }}" autocapitalize="characters" autocomplete="off" value="{{ typed[sec.kind][0] if sec.kind in typed else '' }}"></label>
         <label><span>{{ sec.name_label }}</span><input name="new_name" autocomplete="off" value="{{ typed[sec.kind][1] if sec.kind in typed else '' }}"></label>
-        {% if sec.kind == 'style' %}<label><span>Giá một cành (đ)</span><input name="new_price" inputmode="numeric" value="{{ typed[sec.kind][2] if sec.kind in typed else '' }}"></label>{% endif %}
+        {% if sec.kind in ('style', 'extra') %}<label><span>Giá một cành (đ)</span><input name="new_price" inputmode="numeric" value="{{ typed[sec.kind][2] if sec.kind in typed else '' }}"></label>{% endif %}
       </div>
       <p class="hint">{{ sec.hint }}</p>
       <button type="submit" class="primary">Lưu {{ sec.title | lower }}</button>

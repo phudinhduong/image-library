@@ -2,14 +2,15 @@
 
 Used by the "Điền nhanh" box on /them and by POST /api/v1/nhap-nhanh, so both read a line the same way.
 parse() only reads (nothing is saved, no code is reserved). Messages are shown to staff, so they are in Vietnamese.
-Parts are separated by ' - ' (a dash with a space beside it, so V3-2v stays whole), ',' (not inside 1,5tr), ';' or a new line.
+A price adjustment (Uốn cành, Nhuộm...) is a part of its own or a word after the flower code (`v3 nhuộm`).
+Parts are separated by ' - ' (a dash with a space beside it, so V3-2v stays whole), ',' (not inside 1,5tr), ';', '+' or a new line.
 """
 import re
 
 from app import db, entry
 from app.db import fold
 
-SPLIT = re.compile(r"\s+-\s*|\s*-\s+|\s*[;\n]\s*|\s*(?:(?<!\d),|,(?!\d))\s*")
+SPLIT = re.compile(r"\s+-\s*|\s*-\s+|\s*[;\n+]\s*|\s*(?:(?<!\d),|,(?!\d))\s*")
 HONORIFIC = re.compile(r"(?:anh|chi|em|a|c)\s+(\S.*)")
 INTERNAL = {"noi bo", "thiep", "co thiep", "anh noi bo", "anh thiep"}
 UNIT = r"(?:bau|cay|c|x)"
@@ -63,12 +64,13 @@ def _spikes(s):
 def parse(conn, text, *, allow_price=False):
     """Returns {flowers [[code, spikes, plants]], colors {code: colour}, style, maker, pot_type, pot_price,
     internal, note, code (preview, not reserved), warnings, errors, style_name, maker_name, pot_name}."""
-    lists = {k: _lookup(conn, k) for k in ("style", "maker", "pot_type")}
+    lists = {k: _lookup(conn, k) for k in ("style", "maker", "pot_type", "extra")}
     names = {k: dict(conn.execute("SELECT code, name FROM category WHERE kind = ?", (k,))) for k in lists}
     got = {"style": None, "maker": None, "pot_type": None}
     flowers, notes, errors, warnings = [], [], [], []        # flowers: [code, spikes, count|None]
     pot_price = None
     internal = False
+    extras = []
 
     def put(kind, code, label):
         if got[kind] not in (None, code):
@@ -79,6 +81,13 @@ def parse(conn, text, *, allow_price=False):
         if not part:
             continue
         f = fold(part)
+        for name in sorted(lists["extra"], key=len, reverse=True):                  # 'uốn cành' alone, or after the flower: 'v3 nhuộm'
+            g = re.sub(rf"(?:^|\s){re.escape(name)}(?=\s|$)", "", f).strip()
+            if g != f:
+                extras.append(lists["extra"][name])
+                f = part = g
+        if not f:
+            continue
         if (m := _money(f)):
             if allow_price:                                  # a price typed in the line is the pot price (admin only)
                 pot_price = m[1]
@@ -96,7 +105,7 @@ def parse(conn, text, *, allow_price=False):
             put("maker", lists["maker"][h.group(1)], "thợ")
         elif re.fullmatch(SPIKES, f) and flowers:                                   # '242 - mini - 4 bầu'
             flowers[-1][1] = _spikes(f)
-        elif (m := COUNT.fullmatch(f)) or (f.isdigit() and flowers):                   # a count, or a bare number after a flower
+        elif (m := COUNT.fullmatch(f)) or (f.isdigit() and flowers and flowers[-1][2] is None):   # a count, or a bare number right after a flower with no count yet
             n = int(m.group(1) or m.group(2)) if m else int(f)
             if flowers and flowers[-1][2] is None:
                 flowers[-1][2] = n
@@ -140,6 +149,6 @@ def parse(conn, text, *, allow_price=False):
             errors.append(str(e))
     return {"flowers": [list(x) for x in merged], "colors": {c: colors.get(c, "") for c, _, _ in merged},
             "style": got["style"], "maker": got["maker"], "pot_type": got["pot_type"], "pot_price": pot_price,
-            "internal": internal, "note": ", ".join(notes), "code": code,
+            "internal": internal, "extras": list(dict.fromkeys(extras)), "extra_names": [names["extra"][c] for c in dict.fromkeys(extras)], "note": ", ".join(notes), "code": code,
             "style_name": names["style"].get(got["style"]), "maker_name": names["maker"].get(got["maker"]),
             "pot_name": names["pot_type"].get(got["pot_type"]), "warnings": warnings, "errors": errors}

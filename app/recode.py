@@ -20,13 +20,14 @@ OLD = re.compile(r"(?P<head>[A-Z0-9]+)(?:-2v)?-(?P<qty>\d+)-(?P<style>[A-Z0-9]+)
 TWO_V = re.compile(r"(?P<head>[A-Z0-9]+)-2v-(?P<style>[A-Z0-9]+)-(?P<qty>\d+)", re.I)     # matched on group_key (no seq)
 
 
-def _convert_one(conn, root, template, product, m):
+def _convert_one(conn, root, template, product, m, style=None):
     """Rename one product and its photos. Files are renamed inside the DB transaction and put back if anything fails."""
     moved = []
     try:
         with db.transaction(conn):
             code, key, seq = db._make_code(conn, template, {"flower": m["head"], "qty": m["qty"], "style": m["style"]})
-            conn.execute("UPDATE product SET code = ?, group_key = ?, seq = ? WHERE id = ?", (code, key, seq, product["id"]))
+            conn.execute("UPDATE product SET code = ?, group_key = ?, seq = ?, style = COALESCE(?, style),"
+                         " updated_at = CURRENT_TIMESTAMP WHERE id = ?", (code, key, seq, style, product["id"]))
             conn.execute("INSERT OR REPLACE INTO product_alias (old_code, product_id) VALUES (?, ?)", (product["code"], product["id"]))
             for ph in conn.execute("SELECT * FROM photo WHERE product_id = ? ORDER BY photo_no", (product["id"],)).fetchall():
                 new = {}
@@ -49,6 +50,25 @@ def _convert_one(conn, root, template, product, m):
             if (root / new).exists():
                 (root / new).rename(root / old)
         raise
+    return code
+
+
+def change_style(conn, root, product_id, style):
+    """Give an arrangement another planting style: new code (old one stays searchable), photos renamed and redrawn.
+    Returns the new code. ValueError for an unknown style or a product that is not an arrangement."""
+    p = conn.execute("SELECT p.id, p.code, c.code AS col, c.code_template FROM product p JOIN collection c ON c.id = p.collection_id"
+                     " WHERE p.id = ?", (product_id,)).fetchone()
+    if p is None or p["col"] != "lan":
+        raise ValueError("Chỉ đổi được kiểu trồng của mẫu lan")
+    flowers = [(r[0], r[1], r[2]) for r in conn.execute(
+        "SELECT flower_code, spikes, plants FROM product_flower WHERE product_id = ? ORDER BY position", (product_id,))]
+    _, _, parts = db._arrangement_parts(conn, flowers, style, "lan")
+    code = _convert_one(conn, Path(root), p["code_template"], p, {"head": parts["flower"], "qty": parts["qty"], "style": style}, style)
+    for ph in conn.execute("SELECT id FROM photo WHERE product_id = ? AND manual_stamp = 0", (product_id,)).fetchall():
+        try:
+            images.restyle(conn, Path(root), ph["id"], force=True)
+        except Exception:
+            pass                                             # the stamped picture keeps the old code until it is redrawn from the edit page
     return code
 
 

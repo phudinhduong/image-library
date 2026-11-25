@@ -218,6 +218,7 @@
         r.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(sp))));
       }
       form.elements.style.value = j.style || ''; pressed('style');
+      form.querySelectorAll('[name=extra]').forEach(b => { b.checked = j.extras.includes(b.value); });
       const set = (name, v) => { if (v != null && v !== '') form.elements[name].value = v; };
       set('maker', j.maker); set('pot_type', j.pot_type); pressed('pot_type');
       if (form.elements.pot_price) set('pot_price', j.pot_price?.toLocaleString('vi-VN'));
@@ -240,7 +241,7 @@
       list(msg, j.errors); list(warn, j.warnings);
       const parts = [
         ...j.flowers.map(([c, sp, n]) => ['Hoa', `${c} ×${n} cây, ${sp} vòi`]),
-        ['Kiểu', label('style', j.style)], ['Thợ', label('maker', j.maker)], ['Chậu', label('pot_type', j.pot_type)],
+        ['Kiểu', label('style', j.style)], ['Giá thêm', j.extra_names.join(', ')], ['Thợ', label('maker', j.maker)], ['Chậu', label('pot_type', j.pot_type)],
         ['Giá chậu', j.pot_price == null ? '' : j.pot_price.toLocaleString('vi-VN') + 'đ'],
         ['Ghi chú', j.note], ['Ảnh', j.internal ? 'chỉ nội bộ' : '']].filter(([, v]) => v);
       chips.replaceChildren(...parts.map(() => Object.assign(document.createElement('span'), { className: 'chip', innerHTML: '<b></b> <i></i>' })));

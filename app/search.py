@@ -22,10 +22,22 @@ def flower_token(code, spikes):
     return code + ("-2v" if spikes == 2 else "")
 
 
-def display_name(style_name, flowers, pot_name):
+def _extras_by_product(conn, ids):
+    """{product_id: [(code, name, price per spike)]} of the ticked price adjustments."""
+    out = defaultdict(list)
+    if ids:
+        for r in conn.execute(
+                "SELECT pe.product_id, c.code, c.name, c.price FROM product_extra pe JOIN category c ON c.kind = 'extra' AND c.code = pe.code"
+                f" WHERE pe.product_id IN ({','.join('?' * len(ids))}) ORDER BY c.sort_order", list(ids)):
+            out[r[0]].append((r[1], r[2], r[3]))
+    return out
+
+
+def display_name(style_name, flowers, pot_name, extras=()):
     """'Lan leo lũa – V3 ×3 – chậu Gốm sứ khác'. flowers = [(code, spikes, plants), ...]."""
     parts = [f"Lan {style_name.lower()}" if style_name else "Lan",
-             ", ".join(f"{flower_token(c, s)} ×{p}" for c, s, p in flowers)]
+             ", ".join(f"{flower_token(c, s)} ×{p}" for c, s, p in flowers)
+             + (" (" + ", ".join(x[1].lower() for x in extras) + ")" if extras else "")]
     if pot_name:
         parts.append(f"chậu {pot_name}")
     return " – ".join(x for x in parts if x)
@@ -111,11 +123,12 @@ def search(conn, *, page=1, show_hidden=False, sort="", **filters):
         f" ORDER BY {SORTS.get(sort, SORTS[''])} LIMIT ? OFFSET ?", args + [PAGE_SIZE, (max(page, 1) - 1) * PAGE_SIZE]).fetchall()
     flowers = _flowers_by_product(conn, [r["id"] for r in rows])
     formula = pricing.formula(conn)
+    extras = _extras_by_product(conn, [r["id"] for r in rows])
     items = [{"id": r["id"], "code": r["code"], "photo": None if r["hidden"] else r["photo"],
               "hidden": bool(r["hidden"]),
               "price": pricing.money(pricing.compute(formula, pot_price=r["pot_price"], style_price=r["style_price"],
-                                                     flowers=flowers[r["id"]])),
-              "name": display_name(r["style_name"], flowers[r["id"]], r["pot_name"])} for r in rows]
+                                                     flowers=flowers[r["id"]], extras=extras[r["id"]])),
+              "name": display_name(r["style_name"], flowers[r["id"]], r["pot_name"], extras[r["id"]])} for r in rows]
     return items, total
 
 
@@ -185,7 +198,7 @@ def detail(conn, product_id):
         f" JOIN collection c ON c.id = p.collection_id WHERE ph.product_id = ? AND {SHAREABLE}"
         " ORDER BY ph.photo_no", (product_id,)).fetchall()
     photos = [x["photo_code"] for x in rows]
-    name = display_name(r["style_name"], flowers, r["pot_name"])
+    name = display_name(r["style_name"], flowers, r["pot_name"], _extras_by_product(conn, [product_id])[product_id])
     f = facts(conn, [product_id])[product_id]
     text = settings.caption(settings.get(conn, "caption_template"), caption_values(f))
     return {"id": r["id"], "code": r["code"], "name": name, "note": r["note"],
@@ -209,7 +222,7 @@ def filter_options(conn, collection="lan"):
     colors = [x[0] for x in conn.execute(
         "SELECT DISTINCT fc.name FROM category fc JOIN product_flower f ON f.flower_code = fc.code"
         " WHERE fc.kind = 'flower' AND fc.name <> '' ORDER BY 1")]
-    return {"styles": cat("style"), "pot_types": cat("pot_type"), "makers": cat("maker"), "flowers": flowers, "tags": tags,
+    return {"styles": cat("style"), "pot_types": cat("pot_type"), "makers": cat("maker"), "extras": cat("extra"), "flowers": flowers, "tags": tags,
             "colors": colors}
 
 
@@ -234,6 +247,7 @@ def edit_view(conn, product_id):
     if r is None:
         return None
     flowers = _flowers_by_product(conn, [product_id])[product_id]
+    extras = _extras_by_product(conn, [product_id])[product_id]
     cfg = layout.defaults(conn)
     photos = [{"id": x["id"], "code": x["photo_code"], "no": x["photo_no"], "internal": x["internal"] == 1,
                "old_filename": x["old_filename"], "position": x["pos"] or cfg["corner"], "logo": x["own_logo"] or cfg["mode"],
@@ -246,7 +260,7 @@ def edit_view(conn, product_id):
     return {"id": r["id"], "code": r["code"], "style": r["style"], "style_name": r["style_name"],
             "pot_type": r["pot_type"] or "", "pot_name": r["pot_name"], "maker": r["maker"] or "", "maker_name": r["maker_name"], "pot_price": r["pot_price"],
             "note": r["note"] or "", "hidden": bool(r["hidden"]), "version": r["updated_at"] or "", "tags": [c for c, _ in db.product_tags(conn, product_id)],
-            "name": display_name(r["style_name"], flowers, r["pot_name"]),
+            "name": display_name(r["style_name"], flowers, r["pot_name"], extras), "extras": [x[0] for x in extras],
             "flowers": [{"token": flower_token(c, sp), "code": c, "spikes": sp, "plants": p} for c, sp, p in flowers],
             "photos": photos}
 
@@ -266,6 +280,7 @@ def facts(conn, ids):
         " LEFT JOIN category pt ON pt.kind = 'pot_type' AND pt.code = p.pot_type"
         f" WHERE p.id IN ({q})", ids)}
     flowers = _flowers_by_product(conn, ids)
+    extras = _extras_by_product(conn, ids)
     colors = {r[0]: r[1] for r in conn.execute("SELECT code, name FROM category WHERE kind = 'flower' AND name <> ''")}
     photos = defaultdict(list)
     for ph in conn.execute(
@@ -283,9 +298,9 @@ def facts(conn, ids):
             continue
         fl = flowers[i]
         out[i] = {"row": r, "flowers": fl, "photos": photos[i], "colors": colors,
-                  "name": display_name(r["style_name"], fl, r["pot_name"]),
-                  "ref_price": pricing.compute(formula, pot_price=r["pot_price"], style_price=r["style_price"], flowers=fl),
-                  "flower_price": pricing.compute(formula, pot_price=0, style_price=r["style_price"], flowers=fl),   # the formula without the pot
+                  "name": display_name(r["style_name"], fl, r["pot_name"], extras[i]),
+                  "ref_price": pricing.compute(formula, pot_price=r["pot_price"], style_price=r["style_price"], flowers=fl, extras=extras[i]),
+                  "flower_price": pricing.compute(formula, pot_price=0, style_price=r["style_price"], flowers=fl, extras=extras[i]),   # the formula without the pot
                   "plants": sum(p for _, _, p in fl), "spikes": sum(s * p for _, s, p in fl)}
     return out
 

@@ -117,6 +117,14 @@
     </div>
   </form>
 
+  <form method="post" action="/p/{{ v.id }}/kieu{% if request.query_params.get('embed') %}?embed=1{% endif %}" class="inline kieu"
+        onsubmit="return this.elements.style.value === '{{ v.style }}' || confirm('Đổi kiểu trồng thì mã {{ v.code }} đổi theo (mã cũ vẫn tìm được, ảnh vẽ lại mã mới). Đổi?')">
+    <label><span>Kiểu trồng</span>
+      <select name="style">{% for code, name in opts.styles %}<option value="{{ code }}" {% if code == v.style %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    {% for code, name in opts.extras %}<label class="check"><input type="checkbox" name="extra" value="{{ code }}" {% if code in v.extras %}checked{% endif %}> {{ name }}</label>{% endfor %}
+    <button type="submit" class="btn">Lưu kiểu và giá thêm</button>
+  </form>
+
   {% if admin and not request.query_params.get('embed') %}
   <section class="dangerzone">
     {% if v.hidden %}

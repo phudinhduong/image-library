@@ -125,6 +125,21 @@ class EditScreen(unittest.TestCase):
         self.assertNotEqual(again, self.code)                                              # the code is never reused
         self.assertEqual(self.client.post(f"/p/{self.pid}/an").status_code, 404)
 
+    def test_change_style_renames_and_extras(self):
+        r = self.client.post(f"/p/{self.pid}/kieu", data={"style": "LL", "extra": ["NHUOM"]}, follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        p = self.conn.execute("SELECT code, style FROM product WHERE id = ?", (self.pid,)).fetchone()
+        self.assertEqual(p["style"], "LL")
+        self.assertEqual([r[0] for r in self.conn.execute("SELECT code FROM product_extra WHERE product_id = ?", (self.pid,))], ["NHUOM"])
+        self.assertIn("-LL-", p["code"])
+        self.assertNotEqual(p["code"], self.code)
+        self.assertEqual(self.conn.execute("SELECT product_id FROM product_alias WHERE old_code = ?", (self.code,)).fetchone()[0], self.pid)
+        for ph in self.conn.execute("SELECT photo_code, original_path FROM photo WHERE product_id = ?", (self.pid,)):
+            self.assertTrue(ph["photo_code"].startswith(p["code"]))
+            self.assertTrue((self.photos / ph["original_path"]).is_file())
+        self.assertIn("(nhuộm)", self.client.get(f"/p/{self.pid}").text)
+        self.assertEqual(self.client.post(f"/p/{self.pid}/kieu", data={"style": "ZZZZ"}, follow_redirects=False).status_code, 422)
+
     def test_staff_cannot_hide_or_delete(self):
         self.client.cookies.clear()
         self.conn.execute("UPDATE app_user SET role = 'staff' WHERE role = 'admin'")

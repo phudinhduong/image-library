@@ -14,8 +14,10 @@ KINDS = {
     "style": ("Kiểu trồng", "style", "Mã nằm trong mã sản phẩm (V3-LL-45001), 1 đến 4 chữ hoặc số."),
     "pot_type": ("Loại chậu", "pot_type", "Mã ngắn để nhận biết, 1 đến 4 chữ hoặc số."),
     "maker": ("Thợ làm", "maker", "Mã ngắn (ví dụ KH) và tên thợ. Dòng nhập nhanh nhận cả tên lẫn mã."),
+    "extra": ("Điều chỉnh giá", None, "Tick được trên từng mẫu (ví dụ Uốn cành, Nhuộm). Giá là số tiền cộng thêm cho mỗi cành; để trống thì mẫu tick sẽ chưa có giá. Nhập nhanh nhận cả tên lẫn mã."),
     "flower": ("Mã hoa", None, "Mã hoa và màu của nó (ví dụ V3 = Trắng). Mã hoa mới tự vào đây khi có mẫu đầu tiên, màu để trống cho chủ điền."),
 }
+PRICED = ("style", "extra")                               # lists whose rows carry a price
 CODE = re.compile(r"[A-Z0-9]{1,4}")
 FLOWER_CODE = re.compile(r"[A-Z0-9]{1,12}")
 
@@ -31,7 +33,8 @@ def max_code(kind):
 def listing(conn, kind):
     """Rows of one list: code, name, active, used (number of products that use it)."""
     col = KINDS[kind][1]                                    # whitelisted column name (None: flower codes live in product_flower)
-    used = ("(SELECT COUNT(DISTINCT f.product_id) FROM product_flower f WHERE f.flower_code = c.code)" if col is None
+    used = ("(SELECT COUNT(*) FROM product_extra e WHERE e.code = c.code)" if kind == "extra"
+            else "(SELECT COUNT(DISTINCT f.product_id) FROM product_flower f WHERE f.flower_code = c.code)" if col is None
             else f"(SELECT COUNT(*) FROM product p WHERE p.{col} = c.code)")
     return [dict(r) for r in conn.execute(
         f"SELECT c.code, c.name, c.active, c.price, {used} AS used"
@@ -62,7 +65,7 @@ def save(conn, kind, rows, new_code="", new_name="", *, prices=None, new_price="
         if not new_name and kind != "flower":
             errors.append("Nhập tên cho giá trị mới")
     price_of, new_price_n = {}, None
-    if kind == "style":
+    if kind in PRICED:
         for code, text in (prices or {}).items():
             n, e = parse_int(text, f"Giá kiểu {code}")
             price_of[code] = n

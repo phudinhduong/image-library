@@ -314,7 +314,7 @@ def delete_product(conn, root, product_id):
         for (pid,) in conn.execute("SELECT id FROM photo WHERE product_id = ?", (product_id,)).fetchall():
             delete_photo(conn, root, pid)
         conn.execute("UPDATE product SET pot_product_id = NULL WHERE pot_product_id = ?", (product_id,))
-        for t in ("product_flower", "product_tag", "quick_entry", "product_alias", "change_log", "pot_item"):
+        for t in ("product_flower", "product_tag", "quick_entry", "product_alias", "product_extra", "change_log", "pot_item"):
             conn.execute(f"DELETE FROM {t} WHERE product_id = ?", (product_id,))
         conn.execute("DELETE FROM product WHERE id = ?", (product_id,))
 

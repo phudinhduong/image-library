@@ -51,6 +51,13 @@ class Parse(Base):
         self.assertEqual((r["pot_price"], r["errors"]), (None, []))
         self.assertTrue(any("chỉ admin" in w for w in r["warnings"]))
 
+    def test_one_flower_per_line_or_joined_by_plus(self):
+        want = [["3", 1, 11], ["S22M", 1, 11], ["243", 1, 6]]
+        for text in ("3 - 11 cây" + chr(10) + "S22 M - 11 cây" + chr(10) + "243 - 6 cây" + chr(10) + "tt - anh khanh",
+                     "3 - 11 cây + S22 M - 11 cây + 243 - 6 cây - tt - anh khanh"):
+            r = self.parse(text)
+            self.assertEqual((r["flowers"], r["style"], r["maker"], r["errors"]), (want, "TT", "KH", []), text)
+
     def test_spikes(self):
         for t in ("242 mini 4 bầu", "242 mini x4", "mini 242 4 cây", "242 - mini - 4 bầu", "242 2v 4 cây", "242 2 vòi 4 bầu", "242mini x4"):
             self.assertEqual(self.parse(t + " - tc")["flowers"], [["242", 2, 4]], t)
@@ -103,6 +110,24 @@ class Screen(Base):
         r = self.client.post("/danh-muc", data={"kind": "flower", "code": ["V3"], "name": ["Hồng"]}, follow_redirects=False)
         self.assertEqual(r.status_code, 303)
         self.assertEqual(tuple(self.conn.execute("SELECT name, active FROM category WHERE kind='flower' AND code='V3'").fetchone()), ("Hồng", 1))
+
+
+class Extras(Base):
+    def test_extra_alone_or_after_the_flower(self):
+        for line in ("v3 nhuộm - 3 cây - ll", "v3 - 3 cây - ll - nhuộm", "V3 NHUOM x3, ll"):
+            j = quick.parse(self.conn, line)
+            self.assertEqual((j["errors"], j["extras"], j["flowers"], j["style"]), ([], ["NHUOM"], [["V3", 1, 3]], "LL"), line)
+        j = quick.parse(self.conn, "v3 - 3 cây - ll - uốn cành - nhuộm")
+        self.assertEqual((j["errors"], j["extras"]), ([], ["UON", "NHUOM"]))
+        self.assertEqual(quick.parse(self.conn, "v3 - 3 cây - ll")["extras"], [])
+
+    def test_price_adds_per_spike_and_waits_for_a_price(self):
+        from app import pricing
+        fl = [("V3", 2, 3)]                                  # 6 spikes
+        f = "gia_chau + gia_kieu * so_canh"
+        c = lambda *x: pricing.compute(f, pot_price=100, style_price=10, flowers=fl, extras=x)
+        self.assertEqual((c(), c(("UON", "Uốn cành", 30000))), (160, 160 + 180000))
+        self.assertIsNone(c(("NHUOM", "Nhuộm", None)))       # ticked but no price: no guess
 
 
 class WriteApi(Base):

@@ -311,9 +311,9 @@ def create_app(db_path=None, photos_root=None):
 
     # --- add a new arrangement ------------------------------------------------
 
-    def render_add(request, conn, form, errors, status=200):
+    def render_add(request, conn, form, errors, status=200, kept=None):
         return templates.TemplateResponse(request, "add.html", {
-            "form": form, "errors": errors, "opts": search.filter_options(conn),
+            "form": form, "errors": errors, "kept": kept or [], "opts": search.filter_options(conn),
             "default_position": default_position(conn), "logo": logo_context(conn)}, status_code=status)
 
     @app.get("/them")
@@ -350,6 +350,36 @@ def create_app(db_path=None, photos_root=None):
         """The quick-entry line read into form values (nothing is saved)."""
         return quick.parse(conn, text, allow_price=is_admin(request))
 
+    stash = photos_root / "_tmp"                             # photos uploaded while choosing, not saved yet
+    entry.stash_sweep(stash)
+
+    def kept_photos(tokens, names, internal, position, logo_mode, logo_pos, main=-1):
+        """What the form needs to show the already uploaded photos again after an error (nothing is lost)."""
+        out = []
+        for i, t in enumerate(tokens):
+            if entry.stash_get(stash, t):
+                at = lambda lst: lst[i] if i < len(lst) else ""
+                out.append({"token": t, "name": Path(at(names)).name, "internal": i in internal, "position": at(position),
+                            "logo": at(logo_mode), "logo_pos": at(logo_pos), "main": i == main})
+        return out
+
+    @app.post("/anh/tam")
+    def stash_photo(photo: UploadFile = File(...), conn=Depends(get_conn)):
+        """Keep a chosen photo on the server right away and say whether a similar one is already in the library."""
+        with tempfile.TemporaryDirectory() as tmp:
+            token, path, error = entry.stash_put(photo, stash, tmp)
+            if error:
+                return {"error": error}
+            sha, ph = images.fingerprint(path)
+        return {"token": token, "matches": images.find_duplicates(conn, sha, ph)}
+
+    @app.get("/anh/tam/{token}")
+    def stash_preview(token: str):
+        path = entry.stash_get(stash, token)
+        if path is None:
+            raise HTTPException(404, "Ảnh đã hết hạn")
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
     @app.post("/them")
     def add_submit(request: Request, style: str = Form(""), pot_type: str = Form(""), maker: str = Form(""),
                    flower_code: list[str] = Form([]), flower_spikes: list[str] = Form([]),
@@ -357,7 +387,7 @@ def create_app(db_path=None, photos_root=None):
                    photos: list[UploadFile] = File([]), internal: list[int] = Form([]), main: int = Form(0),
                    from_id: int = Form(0), hide_old: str = Form(""), copy_photos: str = Form(""),
                    position: list[str] = Form([]), logo_mode: list[str] = Form([]), logo_pos: list[str] = Form([]),
-                   conn=Depends(get_conn)):
+                   photo_token: list[str] = Form([]), photo_name: list[str] = Form([]), conn=Depends(get_conn)):
         flowers, errors = entry.parse_flowers(flower_code, flower_spikes, flower_plants)
         if not is_admin(request):                            # only the admin types prices
             pot_price = ""
@@ -372,15 +402,16 @@ def create_app(db_path=None, photos_root=None):
         if old:
             form.update(from_code=old["code"], from_photos=len(old["photos"]))
         with tempfile.TemporaryDirectory() as tmp:
-            saved, upload_errors = entry.save_uploads([f for f in photos if f.filename], tmp)
+            saved, upload_errors = entry.collect_photos(photos, photo_token, photo_name, tmp, stash)
             errors += upload_errors
+            kept = kept_photos(photo_token, photo_name, internal, position, logo_mode, logo_pos, main)
             if errors:                                       # nothing is created when anything is wrong
-                return render_add(request, conn, form, errors, 422)
+                return render_add(request, conn, form, errors, 422, kept)
             try:
                 pid, _ = db.create_arrangement(conn, flowers, style, pot_type=pot_type or None, pot_price=pot,
                                                note=note.strip() or None, maker=maker or None)
             except ValueError as e:                          # tampered values: unknown style or pot type
-                return render_add(request, conn, form, [str(e)], 422)
+                return render_add(request, conn, form, [str(e)], 422, kept)
             if old and copy_photos:                          # reuse the old photos: re-stamped with the new code
                 for ph in conn.execute("SELECT * FROM photo WHERE product_id = ? ORDER BY photo_no", (from_id,)).fetchall():
                     src = photos_root / ph["original_path"]
@@ -398,16 +429,17 @@ def create_app(db_path=None, photos_root=None):
                 images.add_photo(conn, pid, path, photos_root, shareable=flag, postable=flag, old_filename=name,
                                  stamp_position=pick(position, i), logo=pick(logo_mode, i, images.LOGO_MODES),
                                  logo_position=pick(logo_pos, i, images.LOGO_POSITIONS))
+        entry.stash_drop(stash, photo_token)
         return RedirectResponse(f"/p/{pid}?moi=1", status_code=303)
 
     # --- edit an existing product ---------------------------------------------
 
-    def render_edit(request, conn, pid, errors=None, form=None, saved=False, status=200):
+    def render_edit(request, conn, pid, errors=None, form=None, saved=False, status=200, kept=None):
         v = search.edit_view(conn, pid)
         if v is None:
             raise HTTPException(404, "Không tìm thấy sản phẩm")
         return templates.TemplateResponse(request, "edit.html", {
-            "v": v, "opts": search.filter_options(conn), "errors": errors or [], "saved": saved,
+            "v": v, "opts": search.filter_options(conn), "errors": errors or [], "saved": saved, "kept": kept or [],
             "default_position": default_position(conn), "logo": logo_context(conn),
             "admin": is_admin(request), "history": db.change_history(conn, pid),
             "f": form or {"pot": v["pot_type"], "maker": v["maker"], "pot_price": _money(v["pot_price"]),
@@ -432,13 +464,15 @@ def create_app(db_path=None, photos_root=None):
                     main: int = Form(0), photos: list[UploadFile] = File([]), new_internal: list[int] = Form([]),
                     position_existing: list[str] = Form([]), new_position: list[str] = Form([]),
                     logo_existing: list[str] = Form([]), logo_pos_existing: list[str] = Form([]),
-                    new_logo: list[str] = Form([]), new_logo_pos: list[str] = Form([]), conn=Depends(get_conn)):
+                    new_logo: list[str] = Form([]), new_logo_pos: list[str] = Form([]),
+                    photo_token: list[str] = Form([]), photo_name: list[str] = Form([]), conn=Depends(get_conn)):
         v = search.edit_view(conn, pid)
         if v is None:
             raise HTTPException(404, "Không tìm thấy sản phẩm")
+        kept = kept_photos(photo_token, photo_name, new_internal, new_position, new_logo, new_logo_pos)
         if version != v["version"]:                          # someone saved after this page was opened: show theirs, change nothing
             return render_edit(request, conn, pid, ["Mẫu vừa được người khác sửa. Đã hiện giá trị mới nhất, hãy kiểm tra rồi lưu lại."],
-                               status=409)
+                               status=409, kept=kept)
         admin = is_admin(request)                            # only the admin hides a product, deletes photos or changes the pot price
         ip = who(request)
         hidden = bool(hide) if admin else v["hidden"]
@@ -451,15 +485,15 @@ def create_app(db_path=None, photos_root=None):
         errors = [e for e in (e1,) if e]
         form = {"pot": pot_type, "maker": maker, "pot_price": pot_price, "note": note, "hide": hidden}
         with tempfile.TemporaryDirectory() as tmp:
-            saved, upload_errors = entry.save_uploads([f for f in photos if f.filename], tmp)
+            saved, upload_errors = entry.collect_photos(photos, photo_token, photo_name, tmp, stash)
             errors += upload_errors
             if errors:                                       # nothing is changed when anything is wrong
-                return render_edit(request, conn, pid, errors, form, status=422)
+                return render_edit(request, conn, pid, errors, form, status=422, kept=kept)
             try:
                 db.update_product(conn, pid, pot_type=pot_type or None, pot_price=pot,
                                   note=note.strip() or None, hidden=hidden, maker=maker or None)
             except ValueError as e:
-                return render_edit(request, conn, pid, [str(e)], form, status=422)
+                return render_edit(request, conn, pid, [str(e)], form, status=422, kept=kept)
             old = {"pot_type": v["pot_type"], "maker": v["maker"], "pot_price": v["pot_price"], "note": v["note"],
                    "hidden": int(v["hidden"])}
             new = {"pot_type": pot_type, "maker": maker, "pot_price": pot, "note": note.strip(), "hidden": int(hidden)}
@@ -498,6 +532,7 @@ def create_app(db_path=None, photos_root=None):
                            stamp_position=pick(new_position, i), logo=pick(new_logo, i, images.LOGO_MODES),
                            logo_position=pick(new_logo_pos, i, images.LOGO_POSITIONS)):
                     db.log_change(conn, pid, "add_photo", None, name, *ip)
+        entry.stash_drop(stash, photo_token)
         if problems:
             return render_edit(request, conn, pid, ["Đã lưu phần còn lại, nhưng có ảnh chưa xử lý được:"] + problems)
         return RedirectResponse(f"/p/{pid}/sua?saved=1", status_code=303)

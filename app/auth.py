@@ -113,7 +113,7 @@ def login(conn, username, password):
     failed = u["failed"] + 1
     conn.execute("UPDATE app_user SET failed = ?, locked_until = ? WHERE id = ?",
                  (0 if failed >= MAX_FAILS else failed, int(time.time()) + LOCK_SECONDS if failed >= MAX_FAILS else 0, u["id"]))
-    return None, "Sai tên đăng nhập hoặc mật khẩu."
+    return None, f"Sai tên đăng nhập hoặc mật khẩu. Sai {MAX_FAILS} lần liên tiếp sẽ bị khóa {LOCK_SECONDS // 60} phút."
 
 
 def _secret(conn):

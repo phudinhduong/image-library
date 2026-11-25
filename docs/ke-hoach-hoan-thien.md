@@ -20,13 +20,13 @@
 
 | # | Trang | Vấn đề | Đề xuất | Công sức |
 |---|---|---|---|---|
-| A1 | Mọi trang | Chân trang hiện chip đỏ "Chưa có bản sao lưu nào" cho cả nhân viên: gây lo mà họ không xử lý được | Nhân viên không thấy chip; chỉ admin thấy, kèm nút tới trang Hệ thống | nhỏ |
-| A2 | Tra cứu `/` | Gõ xong phải bấm Enter mới lọc; "Xem thêm" tải lại cả trang | Tìm ngay khi gõ (chờ 300 ms), "Xem thêm" nối tiếp kết quả không tải lại | vừa |
-| A3 | Tra cứu `/` | Ô tick "chọn gửi loạt" nằm đè lên ảnh, dễ bấm nhầm khi chỉ muốn mở mẫu; không có hướng dẫn | Giữ ô tick nhưng chỉ hiện sau khi bấm "Chọn nhiều", hoặc giữ lâu trên thẻ | vừa |
-| A4 | Chi tiết `/p/N` | Phải kéo xuống mới thấy ảnh; nút Chép mô tả và Gửi ảnh chiếm nhiều chỗ | Ảnh chính ngay đầu, thanh nút dính đáy: Chép mô tả, Gửi ảnh, Sửa | vừa |
-| A5 | Chi tiết `/p/N` | Muốn xem mẫu kế tiếp phải quay lại danh sách | Nút Trước, Sau theo danh sách đang xem | vừa |
-| A6 | Đăng nhập | Không có nút hiện mật khẩu; trên điện thoại gõ sai nhiều lần là bị khóa 5 phút | Nút "Hiện" ở ô mật khẩu; thông báo lỗi nói rõ còn mấy lần thử | nhỏ |
-| A7 | Thêm, Sửa | Ảnh vẫn mất khi server báo lỗi (hiếm) | Tải ảnh lên ngay khi chọn, giữ file tạm theo id, form chỉ gửi id (xem 3.1) | lớn |
+| A1 | Mọi trang | ~~Chip đỏ sao lưu hiện cho cả nhân viên~~ **Xong 2026-11-25:** chỉ admin thấy, bấm vào tới trang Hệ thống | | |
+| A2 | Tra cứu `/` | ~~Gõ xong phải bấm Enter~~ **Xong 2026-11-25:** tìm ngay khi gõ (250 ms), "Xem thêm" nối tiếp không tải lại, có báo "Đang tải…" | | |
+| A3 | Tra cứu `/` | ~~Ô tick đè lên ảnh~~ **Xong 2026-11-25:** nút **☑ Chọn nhiều**, ô tick chỉ hiện khi bật | | |
+| A4 | Chi tiết `/p/N` | ~~Phải kéo xuống mới thấy ảnh~~ **Xong 2026-11-25:** ba giá gọn và ảnh ngay đầu, thanh nút dính đáy (Chép mô tả, Gửi ảnh, Sửa, Gửi loạt) | | |
+| A5 | Chi tiết `/p/N` | ~~Muốn xem mẫu kế tiếp phải quay lại~~ **Xong 2026-11-25:** nút ‹ Trước, Sau › và số thứ tự theo danh sách (tra cứu hoặc bảng) vừa xem | | |
+| A6 | Đăng nhập | ~~Không có nút hiện mật khẩu~~ **Xong 2026-11-25:** nút Hiện/Ẩn; thông báo lỗi nói rõ sai 5 lần bị khóa 5 phút (không nói còn mấy lần, để không lộ tên đăng nhập có thật) | | |
+| A7 | Thêm, Sửa | ~~Ảnh mất khi server báo lỗi~~ **Xong 2026-11-25:** ảnh tải lên ngay khi chọn (xem 3.1) | | |
 
 ### B. Làm sau (hoàn thiện)
 
@@ -59,7 +59,7 @@
 - Khi chọn hoặc kéo ảnh, trình duyệt gửi từng ảnh lên `POST /anh/tam` (đã có `/anh/kiem-tra` để kiểm tra trùng, có thể gộp). Server kiểm tra, lưu file tạm trong `data/tmp/` và trả về một mã.
 - Form chỉ gửi danh sách mã. Bấm Lưu gần như tức thì, mất mạng giữa chừng không mất ảnh, lỗi form không làm mất ảnh.
 - Cần dọn file tạm cũ hơn 24 giờ khi khởi động.
-- Chỉ làm khi thật sự thấy nhân viên mất ảnh; hiện đã có kiểm tra ở trình duyệt và khóa nút Lưu.
+- **Đã làm (2026-11-25):** `POST /anh/tam` giữ ảnh trong `photos/_tmp/` và trả mã; form gửi mã, không gửi ảnh. Ảnh nào chưa lên được thì vẫn đi kèm form như cũ. Có lỗi thì trang hiện lại đúng các ảnh đã tải (`/anh/tam/<mã>`). File tạm quá 24 giờ tự xóa khi server khởi động và khi có ảnh mới.
 
 ### 3.2 Giao diện sáng, tối
 

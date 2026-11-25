@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ p.code }} · Kho ảnh chậu lan{% endblock %}
 {% block body %}
-<div class="crumb"><a class="back" href="/" onclick="if (history.length > 1) { history.back(); return false; }">← Quay lại</a></div>
+<div class="crumb crumbrow"><a class="back" href="/" onclick="if (history.length > 1) { history.back(); return false; }">← Quay lại</a>
+  <span id="prevnext" data-id="{{ p.id }}" hidden></span></div>
 <main class="detail">
   {% if new %}<p class="okmsg" role="status">✓ Đã lưu <strong>{{ p.code }}</strong>
     <a class="btn ghost" href="/them">+ Thêm mẫu khác</a> <a class="btn ghost" href="/them?from={{ p.id }}&same=1">Thêm mẫu tương tự</a></p>{% endif %}

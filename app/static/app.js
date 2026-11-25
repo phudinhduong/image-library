@@ -54,10 +54,12 @@
     const run = () => {
       const url = '/?' + new URLSearchParams(new FormData(form));
       ctl?.abort(); ctl = new AbortController();
+      $('#results').setAttribute('aria-busy', 'true');            // dims the old list while the new one loads
       fetch(url, { signal: ctl.signal }).then(r => r.text()).then(html => {
         $('#results').innerHTML = new DOMParser().parseFromString(html, 'text/html').querySelector('#results').innerHTML;
         history.replaceState(null, '', url);
         refreshPicks();
+        $('#results').removeAttribute('aria-busy');
       }).catch(e => { if (e.name !== 'AbortError') form.submit(); });
     };
     form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); });
@@ -69,14 +71,46 @@
     const more = e.target.closest('a.more');
     if (!more) return;
     e.preventDefault();
+    more.textContent = 'Đang tải…';
     fetch(more.href).then(r => r.text()).then(html => {
       const doc = new DOMParser().parseFromString(html, 'text/html');
       $('#results .grid').append(...doc.querySelectorAll('#results .grid > li'));
       const next = doc.querySelector('#results a.more');
+      more.textContent = 'Xem thêm';
       next ? more.setAttribute('href', next.getAttribute('href')) : more.remove();
       refreshPicks();
     }).catch(() => { location.href = more.href; });
   });
+
+  // Login: "Hiện" shows the password while typing (phones make typos easy and five misses lock the account).
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-showpw]');
+    if (!b) return;
+    const inp = b.parentElement.querySelector('input'), show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    b.textContent = show ? 'Ẩn' : 'Hiện'; b.setAttribute('aria-pressed', String(show));
+  });
+
+  // Previous / next product: the lookup page and the table remember the order of the products they show, the detail page
+  // reads it back. Kept per tab (sessionStorage), so it follows the list you were just looking at.
+  const LIST_KEY = 'kho.list';
+  const idsOnPage = () => [...document.querySelectorAll('#results .grid a.card, table.bang td[data-col="code"] a')]
+    .map(a => +(/\/p\/(\d+)/.exec(a.getAttribute('href')) || [])[1]).filter(Boolean);
+  const rememberList = () => { const ids = idsOnPage(); if (ids.length) try { sessionStorage.setItem(LIST_KEY, JSON.stringify(ids)); } catch { /* private mode */ } };
+  rememberList();
+  new MutationObserver(rememberList).observe(document.body, { childList: true, subtree: true });   // live search, "Xem thêm"
+  const pn = $('#prevnext');
+  if (pn) {
+    let ids = [];
+    try { ids = JSON.parse(sessionStorage.getItem(LIST_KEY)) || []; } catch { /* none */ }
+    const at = ids.indexOf(+pn.dataset.id);
+    if (at >= 0 && ids.length > 1) {
+      const link = (id, text) => id ? Object.assign(document.createElement('a'), { href: '/p/' + id, textContent: text, className: 'btn ghost smallbtn' }) : null;
+      const info = Object.assign(document.createElement('span'), { className: 'hint', textContent: `${at + 1}/${ids.length}` });
+      pn.append(...[link(ids[at - 1], '‹ Trước'), info, link(ids[at + 1], 'Sau ›')].filter(Boolean));
+      pn.hidden = false;
+    }
+  }
 
   // A second tap on "Lưu" must not save twice: switch the submit buttons off once a POST form is sent.
   document.addEventListener('submit', e => {

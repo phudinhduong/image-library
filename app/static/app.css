@@ -445,3 +445,11 @@ body.haspick .actbar { bottom: 64px; }
   .navmore summary::after { content: none; }
   .whoami button { padding: 6px 10px; font-size: 14px; min-height: 36px; }
 }
+
+#results[aria-busy="true"] { opacity: .55; transition: opacity .15s; }
+
+.pwrow { display: flex; gap: 8px; }
+.pwrow input { flex: 1; min-width: 0; }
+.crumbrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#prevnext { display: flex; align-items: center; gap: 8px; }
+#prevnext[hidden] { display: none; }

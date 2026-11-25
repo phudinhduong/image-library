@@ -126,6 +126,61 @@ class AddScreen(unittest.TestCase):
         page = self.client.get(f"/them?from={pid}&same=1").text
         self.assertNotRegex(page, r'name="hide_old"[^>]*checked')
 
+    def stash(self, color="red"):
+        j = self.client.post("/anh/tam", files={"photo": ("x.jpg", jpeg(color), "image/jpeg")}).json()
+        self.assertIn("token", j)
+        return j["token"]
+
+    def test_photo_uploaded_early_is_saved_without_resending_it(self):
+        t = self.stash()
+        self.assertEqual(len(list((self.photos / "_tmp").iterdir())), 1)
+        r = self.post(photo_token=[t], photo_name=["x.jpg"])
+        self.assertEqual(r.status_code, 303)
+        row = self.conn.execute("SELECT old_filename FROM photo").fetchone()
+        self.assertEqual(row["old_filename"], "x.jpg")
+        self.assertEqual(list((self.photos / "_tmp").iterdir()), [])             # token used up
+
+    def test_early_photo_survives_an_error_and_can_be_saved_again(self):
+        t = self.stash()
+        r = self.post(photo_token=[t], photo_name=["x.jpg"], style="")           # no style: refused
+        self.assertEqual(r.status_code, 422)
+        self.assertIn(t, r.text)                                                 # handed back to the page
+        self.assertEqual(self.client.get(f"/anh/tam/{t}").status_code, 200)      # preview still works
+        self.assertEqual(self.count("photo"), 0)
+        self.assertEqual(self.post(photo_token=[t], photo_name=["x.jpg"]).status_code, 303)
+        self.assertEqual(self.count("photo"), 1)
+
+    def test_mix_of_early_and_normal_photos_keeps_order_and_bad_token_is_refused(self):
+        t = self.stash("red")
+        r = self.post(files=[("b.jpg", jpeg("blue"), "image/jpeg")], photo_token=[t, ""], photo_name=["x.jpg", "b.jpg"], main="1")
+        self.assertEqual(r.status_code, 303)
+        names = [x[0] for x in self.conn.execute("SELECT old_filename FROM photo ORDER BY photo_no")]
+        self.assertEqual(names, ["b.jpg", "x.jpg"])                              # item 1 was main
+        bad = self.post(photo_token=["0" * 32], photo_name=["y.jpg"])
+        self.assertEqual(bad.status_code, 422)
+        self.assertIn("hết hạn", bad.text)
+        self.assertEqual(self.client.get("/anh/tam/..%2f..%2fkho.db").status_code, 404)
+
+    def test_old_stashed_photos_are_swept(self):
+        import os, time
+        from app import entry
+        t = self.stash()
+        f = next((self.photos / "_tmp").iterdir())
+        os.utime(f, (time.time() - 2 * 86400,) * 2)
+        entry.stash_sweep(self.photos / "_tmp")
+        self.assertIsNone(entry.stash_get(self.photos / "_tmp", t))
+
+    def test_edit_saves_an_early_photo(self):
+        import re
+        self.post()
+        pid = self.conn.execute("SELECT id FROM product").fetchone()[0]
+        version = re.search(r'name="version" value="([^"]*)"', self.client.get(f"/p/{pid}/sua").text).group(1)
+        t = self.stash()
+        r = self.client.post(f"/p/{pid}/sua", data={"version": version, "photo_token": [t], "photo_name": ["x.jpg"]}, follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(self.count("photo"), 1)
+        self.assertEqual(list((self.photos / "_tmp").iterdir()), [])
+
     def test_three_prices_on_detail_and_table(self):
         self.post()
         pid = self.conn.execute("SELECT id FROM product").fetchone()[0]

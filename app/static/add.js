@@ -118,7 +118,7 @@
         return;
       }
       const files = $('#photos').files;
-      if (!files.length && !form.elements.copy_photos?.checked && !confirm('Chưa có ảnh nào. Vẫn lưu mẫu?')) { e.preventDefault(); return; }
+      if (!$('#previews').children.length && !form.elements.copy_photos?.checked && !confirm('Chưa có ảnh nào. Vẫn lưu mẫu?')) { e.preventDefault(); return; }
       saving = true;                                         // lock: a second click would issue a second code
       const btn = $('#savebtn'), mb = [...files].reduce((t, f) => t + f.size, 0) / 1048576;
       btn.disabled = true;
@@ -256,9 +256,11 @@
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
   // Ask the server whether a very similar photo is already stored (nothing is saved by this call).
+  // The same call also keeps the photo on the server (a token), so saving later sends no pictures: slow Wi-Fi or an error
+  // message cannot lose them. If the call fails the file simply travels with the form as before.
   function check(it) {
     const fd = new FormData(); fd.append('photo', it.file);
-    fetch('/anh/kiem-tra', { method: 'POST', body: fd }).then(r => r.json()).then(j => { it.dup = j; render(); }).catch(() => {});
+    fetch('/anh/tam', { method: 'POST', body: fd }).then(r => r.json()).then(j => { if (j.token) it.token = j.token; it.dup = j; render(); }).catch(() => {});
   }
 
   function dupNote(it) {
@@ -277,12 +279,13 @@
 
   function render() {
     const dt = new DataTransfer();
-    items.forEach(it => dt.items.add(it.file));
-    input.files = dt.files;                                   // the form submits exactly this list, in this order
+    items.forEach(it => { if (!it.token) dt.items.add(it.file); });
+    input.files = dt.files;                                   // pictures not yet on the server travel with the form, in order
     list.replaceChildren(...items.map((it, i) => {
-      const li = el('li');
+      const li = el('li', {}, el('input', { type: 'hidden', name: 'photo_token', value: it.token || '' }),
+                    el('input', { type: 'hidden', name: 'photo_name', value: it.name }));
       const img = new Image();
-      img.alt = it.file.name; img.src = URL.createObjectURL(it.file);
+      img.alt = it.name; img.src = it.file ? URL.createObjectURL(it.file) : '/anh/tam/' + it.token;
       img.onerror = () => img.replaceWith(el('span', { className: 'nopreview', textContent: 'HEIC' }));
       const mock = el('span', { className: 'stampmock pos-' + it.position, textContent: 'mã' });
       const lmock = el('span', { className: 'logomock lp-' + it.logoPos, textContent: 'logo', hidden: it.logo === 'none' });
@@ -321,6 +324,13 @@
     }));
   }
 
+  try {                                                       // photos kept on the server after an error: show them again
+    const kept = JSON.parse($('#kept')?.textContent || '[]');
+    items = kept.map(k => ({ token: k.token, name: k.name, internal: !!k.internal, position: k.position || defaultPos,
+                             logo: k.logo || defLogo, logoPos: k.logo_pos || defLogoPos, dup: null }));
+    main = Math.max(0, kept.findIndex(k => k.main));
+  } catch { items = []; }
+
   setInternal = on => { items.forEach(it => { it.internal = on; }); render(); };
   const take = files => {
     const bad = [], ok = [...files].filter(f => {
@@ -332,12 +342,13 @@
     if (!errBox) { errBox = el('ul', { id: 'photoerr', className: 'errors', hidden: true, role: 'alert' }); list.before(errBox); }
     errBox.replaceChildren(...bad.map(t => el('li', { textContent: t })));
     errBox.hidden = !bad.length;
-    const added = ok.map(file => ({ file, internal: quickInternal, position: defaultPos, logo: defLogo, logoPos: defLogoPos, dup: null }));
+    const added = ok.map(file => ({ file, name: file.name, internal: quickInternal, position: defaultPos, logo: defLogo, logoPos: defLogoPos, dup: null }));
     items = items.concat(added);
     render();
     added.forEach(check);
     input.form?.dispatchEvent(new Event('change'));         // counts as an edit (leave-page warning)
   };
+  if (items.length) render();
   // Three ways in: the file picker (several at once), the camera button (one shot at a time), or dragging files onto the box.
   input.addEventListener('change', () => take(input.files));
   const cam = $('#photocam');

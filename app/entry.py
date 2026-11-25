@@ -3,6 +3,9 @@
 All messages are shown to staff, so they are in Vietnamese.
 """
 import re
+import shutil
+import time
+import uuid
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
@@ -83,4 +86,72 @@ def save_uploads(files, tmp_dir):
             errors.append(f"Ảnh «{name}» bị hỏng hoặc không đọc được")
             continue
         saved.append((path, name))
+    return saved, errors
+
+
+# --- photos uploaded as soon as they are chosen ("stash"): the form then sends only their tokens ---------------------
+STASH_MAX_AGE = 24 * 3600
+_TOKEN = re.compile(r"[0-9a-f]{32}")
+
+
+def stash_sweep(stash_dir, now=None):
+    """Delete stashed photos older than a day (chosen but never saved)."""
+    stash_dir = Path(stash_dir)
+    if not stash_dir.is_dir():
+        return
+    limit = (now or time.time()) - STASH_MAX_AGE
+    for f in stash_dir.iterdir():
+        try:
+            if f.is_file() and f.stat().st_mtime < limit:
+                f.unlink()
+        except OSError:
+            pass
+
+
+def stash_put(upload, stash_dir, tmp_dir):
+    """Check one uploaded photo (same rules as save_uploads) and keep it. Returns (token, path, None) or (None, None, error)."""
+    saved, errors = save_uploads([upload], tmp_dir)
+    if errors:
+        return None, None, errors[0]
+    stash_dir = Path(stash_dir)
+    stash_dir.mkdir(parents=True, exist_ok=True)
+    stash_sweep(stash_dir)
+    token = uuid.uuid4().hex
+    dest = stash_dir / f"{token}{saved[0][0].suffix.lower()}"
+    shutil.copyfile(saved[0][0], dest)
+    return token, dest, None
+
+
+def stash_get(stash_dir, token):
+    """Path of a stashed photo, or None (unknown, expired or a made-up token)."""
+    if not _TOKEN.fullmatch(token or ""):
+        return None
+    return next(iter(Path(stash_dir).glob(token + ".*")), None)
+
+
+def stash_drop(stash_dir, tokens):
+    for t in tokens:
+        p = stash_get(stash_dir, t)
+        if p:
+            p.unlink(missing_ok=True)
+
+
+def collect_photos(files, tokens, names, tmp_dir, stash_dir):
+    """The photos of one submit, in the order of the form: an item with a token comes from the stash, an item without one
+    from the uploaded files (the browser falls back to that when the early upload did not work).
+    Returns ([(path, name)], [errors])."""
+    uploaded, errors = save_uploads([f for f in files if f.filename], tmp_dir)
+    if not any(tokens):
+        return uploaded, errors
+    rest, saved = iter(uploaded), []
+    for i, t in enumerate(tokens):
+        if t:
+            path, name = stash_get(stash_dir, t), Path(names[i] if i < len(names) else "").name[:200]
+            if path is None:
+                errors.append(f"Ảnh «{name or 'đã chọn'}» đã hết hạn, hãy chọn lại")
+            else:
+                saved.append((path, name or path.name))
+        elif (nxt := next(rest, None)):
+            saved.append(nxt)
+    saved.extend(rest)
     return saved, errors

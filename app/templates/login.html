@@ -7,7 +7,9 @@
   <form method="post" action="/dang-nhap">
     <input type="hidden" name="next" value="{{ next }}">
     <label>Tên đăng nhập <input name="username" value="{{ username }}" autofocus autocomplete="username" autocapitalize="none"></label>
-    <label>Mật khẩu <input type="password" name="password" autocomplete="current-password"></label>
+    <label>Mật khẩu
+      <span class="pwrow"><input type="password" name="password" autocomplete="current-password">
+        <button type="button" class="ghostbtn smallbtn" data-showpw aria-pressed="false">Hiện</button></span></label>
     <button type="submit" class="primary">Đăng nhập</button>
   </form>
 </main>

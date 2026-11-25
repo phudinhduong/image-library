@@ -333,7 +333,9 @@ def restore_from_trash(conn, root, name):
     orig = next(d.glob("goc/*"), None) if d else None
     if orig is None:
         raise ValueError("Không tìm thấy file gốc của ảnh này")
-    product = conn.execute("SELECT id FROM product WHERE code = ?", (name.split("~")[0].rsplit("_", 1)[0],)).fetchone()
+    old = name.split("~")[0].rsplit("_", 1)[0]
+    product = conn.execute("SELECT id FROM product WHERE code = ? UNION SELECT product_id FROM product_alias WHERE old_code = ?",
+                           (old, old)).fetchone()
     if product is None:
         raise ValueError("Mẫu của ảnh này không còn trong kho")
     code = add_photo(conn, product["id"], orig, root)

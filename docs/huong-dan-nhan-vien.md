@@ -33,6 +33,8 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ 
 4. Chọn **ảnh** (chụp luôn cũng được).
 5. Nhìn dòng **Mã sẽ là…**, kiểm tra kỹ, rồi bấm **Lưu mẫu**.
 
+> Khách hỏi bằng mã cũ (dạng `V3-45-TC-01`, có trên ảnh đã gửi từ trước)? Gõ mã cũ vào ô tìm vẫn ra đúng mẫu, mã hiển thị là mã mới.
+
 > Mã đã lưu thì **không đổi được**. Nhập nhầm hoa hoặc số cây thì phải tạo mẫu mới.
 
 **Mã đè lên chủ thể?** Mỗi ảnh có ô **Vị trí mã**: chọn góc khác (dưới trái, trên phải, trên trái). Chữ "mã" nhỏ trên ảnh xem trước cho biết mã sẽ nằm ở đâu. Ảnh nào cũng tự có logo và mã theo kiểu của cửa hàng (chủ chỉnh ở mục Logo).

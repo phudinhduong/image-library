@@ -72,7 +72,7 @@ Hoàn thiện kho ảnh trước: **sắp xếp, thêm mới, tìm kiếm, web t
 
 **Sửa lại 2026-11-10 (tôi từng hiểu sai "x3"):** số lượng trong mã = **tổng vòi (cành) × 3**, không phải số cây và không có chữ `x`.
 
-Mã (từ 2026-11-25): `{hoa}-{kiểu trồng}-{số lượng}{STT 3 số}` viết liền. Ví dụ `V3-TC-45001`. Mã cũ `{hoa}-{số lượng}-{kiểu}-{STT 2 số}` (như `V3-45-TC-01`) vẫn giữ nguyên.
+Mã (từ 2026-11-25): `{hoa}-{kiểu trồng}-{số lượng}{STT 3 số}` viết liền. Ví dụ `V3-TC-45001`. Mã cũ `{hoa}-{số lượng}-{kiểu}-{STT 2 số}` (như `V3-45-TC-01`) **đã đổi hết sang mã mới ngày 2026-11-25** bằng `python -m app.recode` (đổi cả mã ảnh, tên file, vẽ lại mã trên ảnh; mã cũ giữ ở bảng `product_alias` để tìm và gửi loạt theo mã cũ vẫn ra). Làm lúc tắt server, tự sao lưu trước.
 
 - `{hoa}`: một mã hoa duy nhất, ví dụ `V3`. Nếu **mọi** cây đều 2 vòi thì ghi `V3-2v`; nếu lẫn 1 vòi và 2 vòi của cùng một mã hoa thì ghi `V3` (chi tiết vòi xem bảng hoa).
 - Chậu có **từ 2 mã hoa khác nhau trở lên** thì `{hoa}` = `MIX`: `MIX-45-TT-01`. Chi tiết từng loại hoa nằm ở bảng hoa và tên hiển thị, tìm theo mã hoa vẫn ra. Cách này cũng bỏ vấn đề thứ tự hoa trong mã.
@@ -186,7 +186,7 @@ Tên bảng và cột trong DB dùng tiếng Anh (snake_case). Giao diện và t
 | Mở rộng theo bộ | `product_flower` (bộ `lan`); `pot_model`, `pot_price`, `pot_item` (bộ `pot`) | Dữ liệu có cấu trúc riêng. Khóa chính bảng mở rộng là `product_id` hoặc nối về `product.id` | Thêm bảng mới, nối về `product` |
 
 Các quyết định đáng nhớ:
-- **Bộ `lan`:** mã `{flower}-{style}-{qty}{seq:03d}` (migration 0012; mã cũ giữ nguyên). `qty` = tổng vòi × `collection.qty_multiplier` (3). Mã hoa chỉ gồm chữ và số (ràng buộc CHECK), vì `-` và `_` là dấu phân cách trong mã và tên file. Tổng cây/vòi tính bằng view `product_totals`, không lưu.
+- **Bộ `lan`:** mã `{flower}-{style}-{qty}{seq:03d}` (migration 0012; mã cũ đổi bằng `app/recode.py`, migration 0013 tạo `product_alias`). `qty` = tổng vòi × `collection.qty_multiplier` (3). Mã hoa chỉ gồm chữ và số (ràng buộc CHECK), vì `-` và `_` là dấu phân cách trong mã và tên file. Tổng cây/vòi tính bằng view `product_totals`, không lưu.
 - **Bộ `pot`:** mã `{model}-{finish}-{pattern}`, không có STT vì tổ hợp đã duy nhất. Giá nằm ở ma trận `pot_price(model × finish × price_list)` với `status` là `price` / `contact` ("Liên hệ") / `unavailable` ("Không làm"). Nhiều bảng giá (giá nhập, giá bán) cùng tồn tại nhờ cột `price_list`.
 - **Chậu hoa nối chậu:** `product.pot_type` (loại chậu thô, luôn có thể điền) và `product.pot_product_id` (chậu cụ thể trong kho chậu, tùy chọn).
 - **Ẩn thay vì xóa:** `product.hidden = 1`; mã vẫn bị giữ chỗ.

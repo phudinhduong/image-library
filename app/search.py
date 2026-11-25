@@ -61,13 +61,13 @@ def _filtered(*, q="", style="", flower="", pot_type="", price_min=None, price_m
     if status != "all":
         where.append("p.hidden = ?"); args.append(1 if status == "hidden" else 0)
     if q:
-        where.append("(fold(p.code) LIKE ? ESCAPE '\\' OR fold(s.name) LIKE ? ESCAPE '\\' OR EXISTS ("
+        where.append("(fold(p.code) LIKE ? ESCAPE '\\' OR p.id IN (SELECT product_id FROM product_alias WHERE fold(old_code) LIKE ? ESCAPE '\\') OR fold(s.name) LIKE ? ESCAPE '\\' OR EXISTS ("
                      "SELECT 1 FROM product_flower f WHERE f.product_id = p.id AND fold(f.flower_code) LIKE ? ESCAPE '\\')"
                      " OR fold(pt.name) LIKE ? ESCAPE '\\' OR fold(p.note) LIKE ? ESCAPE '\\'"        # also pot type and note
                      " OR fold(mk.name) LIKE ? ESCAPE '\\' OR fold(mk.code) LIKE ? ESCAPE '\\' OR EXISTS ("
                      "SELECT 1 FROM product_flower f JOIN category fc ON fc.kind = 'flower' AND fc.code = f.flower_code"
                      " WHERE f.product_id = p.id AND fold(fc.name) LIKE ? ESCAPE '\\'))")                # maker and flower colour
-        args += [_like(fold(q.strip()))] * 8                 # "leo lua" finds "Leo lũa"
+        args += [_like(fold(q.strip()))] * 9                 # "leo lua" finds "Leo lũa"
     if style:
         where.append("p.style = ?"); args.append(style)
     if pot_type:

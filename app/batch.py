@@ -24,6 +24,8 @@ def ids_for_codes(conn, codes):
     for ref in [c.strip() for c in str(codes or "").split(",") if c.strip()][:MAX_ITEMS]:
         row = conn.execute("SELECT id FROM product WHERE code = ? COLLATE NOCASE OR (? NOT GLOB '*[^0-9]*' AND id = ?)",
                            (ref, ref, ref)).fetchone()         # codes contain a lower-case "-2v", so match without case
+        if row is None:                                        # an old-style code from before the renumbering
+            row = conn.execute("SELECT product_id FROM product_alias WHERE old_code = ? COLLATE NOCASE", (ref,)).fetchone()
         if row and row[0] not in ids:
             ids.append(row[0])
         elif not row:

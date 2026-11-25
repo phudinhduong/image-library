@@ -45,7 +45,8 @@
       <div>{% for key, title, sortable, on in cols %}
         <label class="check"><input type="checkbox" data-col="{{ key }}" {% if on %}checked{% endif %}> {{ title }}</label>{% endfor %}</div>
     </details>
-    {% if admin %}<a class="btn ghost" href="{{ csv_link }}">Xuất CSV</a>{% endif %}
+    <button type="button" class="ghostbtn smallbtn" id="thumbtoggle" aria-pressed="false">🖼 Hiện ảnh</button>
+    {% if admin %}<a class="btn ghost smallbtn" href="{{ csv_link }}">Xuất CSV</a>{% endif %}
   </div>
 
   <p id="cellmsg" role="status">Bấm vào ô {% if admin %}giá chậu hoặc {% endif %}ghi chú rồi Enter để sửa. Mũi tên để di chuyển, Esc để hủy.</p>
@@ -53,6 +54,7 @@
   <table class="bang" id="bang">
     <thead><tr>
       <th class="pickcol"></th>
+      <th class="editcol"><span class="vh">Sửa</span></th>
       {% for key, title, sortable, on in cols %}
       <th data-col="{{ key }}"{% if not on %} hidden{% endif %}>{% if sortable %}<a href="{{ sort_link(key) }}">{{ title }}{% if sort == key %} ▲{% elif sort == '-' + key %} ▼{% endif %}</a>{% else %}{{ title }}{% endif %}</th>
       {% endfor %}
@@ -61,10 +63,12 @@
       {% for r in rows %}
       <tr{% if r.hidden %} class="is-hidden"{% endif %}>
         <td class="pickcol">{% if not r.hidden %}<input type="checkbox" data-pick="{{ r.id }}" aria-label="Chọn {{ r.code }}">{% endif %}</td>
+        <td class="editcol"><button type="button" class="ghostbtn smallbtn" data-edit="{{ r.id }}" data-code="{{ r.code }}">✎ Sửa</button></td>
         {% for key, title, sortable, on in cols %}
         {%- set raw = r.pot_price if key == 'pot_price' else r.note if key == 'note' else none -%}
         <td data-col="{{ key }}" data-label="{{ title }}"{% if not on %} hidden{% endif %}{% if (key == 'note' or (key == 'pot_price' and admin)) and not r.hidden %} class="edit" tabindex="0" data-pid="{{ r.id }}" data-raw="{{ raw if raw is not none else '' }}" title="Enter để sửa"{% endif %}>
           {%- if key == 'code' %}<a href="/p/{{ r.id }}{% if r.hidden %}/sua{% endif %}">{{ r.code }}</a>
+          {%- elif key == 'thumb' %}{% if r.photo %}<img class="rowthumb" src="/img/{{ r.photo }}?size=thumb" alt="{{ r.code }}" loading="lazy">{% endif %}
           {%- elif key == 'flower' %}{% for t, p, c in r.flowers %}{{ t }} ×{{ p }}{% if c %} ({{ c }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
           {%- elif key == 'color' %}{% set cs = [] %}{% for t, p, c in r.flowers %}{% if c and c not in cs %}{% set _ = cs.append(c) %}{% endif %}{% endfor %}{{ cs | join(', ') }}
           {%- elif key == 'plants' %}{{ r.plants }}
@@ -98,6 +102,10 @@
     {% if page < pages %}<a href="{{ page_link(page + 1) }}">Sau →</a>{% endif %}
   </p>
   {% endif %}
+  <dialog id="editdlg" class="modal" aria-labelledby="editttl">
+    <div class="modalbar"><strong id="editttl">Sửa mẫu</strong><button type="button" class="ghostbtn smallbtn" data-closeedit aria-label="Đóng">✕ Đóng</button></div>
+    <iframe id="editframe" title="Sửa mẫu"></iframe>
+  </dialog>
 </main>
 {% endblock %}
 {% block scripts %}<script src="/static/table.js" defer></script>{% endblock %}

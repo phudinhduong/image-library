@@ -119,6 +119,7 @@
       }
       const files = $('#photos').files;
       if (!$('#previews').children.length && !form.elements.copy_photos?.checked && !confirm('Chưa có ảnh nào. Vẫn lưu mẫu?')) { e.preventDefault(); return; }
+      try { localStorage.setItem('kho.lastMaker', form.elements.maker.value); localStorage.setItem('kho.lastPot', form.elements.pot_type.value); } catch { /* private mode */ }
       saving = true;                                         // lock: a second click would issue a second code
       const btn = $('#savebtn'), mb = [...files].reduce((t, f) => t + f.size, 0) / 1048576;
       btn.disabled = true;
@@ -183,7 +184,12 @@
     let stored = null;
     try { stored = localStorage.getItem('addMode'); } catch {}
     const prefilled = form.elements.style.value || [...form.querySelectorAll('[name=flower_code]')].some(i => i.value);
-    setMode(prefilled ? 'manual' : stored || 'quick');        // a returned or copied form is shown in the boxes
+    setMode(prefilled ? 'manual' : stored || 'quick');
+    if (!prefilled) try {                                        // a batch is usually from one maker and one kind of pot: start from the last ones
+      const m = localStorage.getItem('kho.lastMaker'), p = localStorage.getItem('kho.lastPot');
+      if (m && !form.elements.maker.value) form.elements.maker.value = m;
+      if (p) form.querySelector(`[data-choice=pot_type] [data-v="${p}"]`)?.click();
+    } catch { /* private mode */ }        // a returned or copied form is shown in the boxes
     form.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
       setMode(b.dataset.mode);
       (b.dataset.mode === 'quick' ? qtext : form.querySelector('[name=flower_code]')).focus();
@@ -316,8 +322,17 @@
         main = Math.min(main > i ? main - 1 : main, Math.max(items.length - 1, 0));
         render();
       } }));
+      if (items.length > 1) more.append(el('button', { type: 'button', className: 'ghostbtn smallbtn', textContent: 'Áp dụng cho tất cả ảnh', onclick: () => {
+        items.forEach(x => { x.position = it.position; x.logo = it.logo; x.logoPos = it.logoPos; });
+        render();
+      } }));
       ctl.append(more);
-      li.append(el('div', { className: 'thumbwrap' }, img, mock, lmock), ctl);
+      const tw = el('div', { className: 'thumbwrap tappable', title: 'Chạm vào một góc ảnh để đặt mã vào góc đó', onclick: e => {
+        const r = tw.getBoundingClientRect();                     // which quarter of the picture was touched = where the code goes
+        it.position = `${(e.clientY - r.top) / r.height < 0.5 ? 'top' : 'bottom'}_${(e.clientX - r.left) / r.width < 0.5 ? 'left' : 'right'}`;
+        mock.className = 'stampmock pos-' + it.position; pos.value = it.position; upd();
+      } }, img, mock, lmock);
+      li.append(tw, ctl);
       const note = dupNote(it);
       if (note) li.append(note);
       return li;

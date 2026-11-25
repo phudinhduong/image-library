@@ -92,3 +92,16 @@ class Table(unittest.TestCase):
         login_as(self.client, "user")
         self.assertEqual(self.edit(self.a[0], "pot_price", "1").status_code, 403)
         self.assertEqual(self.edit(self.a[0], "note", "ok").status_code, 200)                         # staff still edit notes
+
+
+    def test_edit_button_popup_and_photo_column(self):
+        page = self.client.get("/bang").text
+        self.assertIn('data-edit="', page)                    # a Sửa button on every row
+        self.assertIn('id="editdlg"', page)                   # the pop-up the edit page opens in
+        self.assertIn('id="thumbtoggle"', page)               # show / hide photos
+        self.assertIn('data-col="thumb"', page)
+        pid = self.conn.execute("SELECT id FROM product").fetchone()[0]
+        embedded = self.client.get(f"/p/{pid}/sua?embed=1").text
+        self.assertIn('<body class="embed">', embedded)
+        self.assertIn("data-embed-close", embedded)
+        self.assertIn('action="/p/%d/sua?embed=1"' % pid, embedded)

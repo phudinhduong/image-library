@@ -160,6 +160,7 @@ def table(conn, *, sort="-created", page=1, page_size=TABLE_PAGE, **filters):
         rows.append({"id": i, "code": r["code"], "name": x["name"], "plants": x["plants"], "spikes": x["spikes"],
                      "flowers": [(flower_token(c, s), p, x["colors"].get(c, "")) for c, s, p in x["flowers"]],
                      "style": r["style_name"] or "", "pot": r["pot_name"] or "", "maker": r["maker_name"] or "",
+                     "photo": next((p["code"] for p in x["photos"] if not p["internal"]), None),
                      "ref": x["flower_price"], "ref_total": x["ref_price"], "pot_price": r["pot_price"], "photos": len(x["photos"]),
                      "tags": tags[i], "note": r["note"] or "", "created": r["created_at"],
                      "updated": r["updated_at"] or r["created_at"], "hidden": bool(r["hidden"])})

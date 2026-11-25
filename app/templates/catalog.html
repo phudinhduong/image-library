@@ -13,15 +13,16 @@
     <form method="post" action="/danh-muc#{{ sec.kind }}">
       <input type="hidden" name="kind" value="{{ sec.kind }}">
       <table class="cat">
-        <thead><tr><th>Mã</th><th>{{ sec.name_label }}</th><th>Số mẫu</th>{% if sec.kind == 'style' %}<th>Giá một cành (đ)</th>{% endif %}{% if sec.kind != 'flower' %}<th>Đang dùng</th>{% endif %}</tr></thead>
+        <thead><tr>{% if sec.kind != 'flower' %}<th>Thứ tự</th>{% endif %}<th>Mã</th><th>{{ sec.name_label }}</th><th>Số mẫu</th>{% if sec.kind == 'style' %}<th>Giá một cành (đ)</th>{% endif %}{% if sec.kind != 'flower' %}<th>Đang dùng</th>{% endif %}</tr></thead>
         <tbody>
           {% for r in sec.rows %}
           <tr>
+            {% if sec.kind != 'flower' %}<td class="mv"><button type="button" class="ghostbtn smallbtn" data-mv="-1" aria-label="Lên">▲</button><button type="button" class="ghostbtn smallbtn" data-mv="1" aria-label="Xuống">▼</button></td>{% endif %}
             <td><strong>{{ r.code }}</strong><input type="hidden" name="code" value="{{ r.code }}"></td>
             <td><input name="name" value="{{ r.name }}" aria-label="Tên của {{ r.code }}"></td>
             <td>{{ r.used }}</td>
             {% if sec.kind == 'style' %}<td><input name="price" value="{{ r.price if r.price is not none else '' }}" inputmode="numeric" aria-label="Giá của {{ r.code }}"></td>{% endif %}
-            {% if sec.kind != 'flower' %}<td><input type="checkbox" name="active" value="{{ r.code }}" {% if r.active %}checked{% endif %} aria-label="{{ r.code }} đang dùng"></td>{% endif %}
+            {% if sec.kind != 'flower' %}<td><input type="checkbox" name="active" value="{{ r.code }}" data-used="{{ r.used }}" {% if r.active %}checked{% endif %} aria-label="{{ r.code }} đang dùng"></td>{% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -39,3 +40,16 @@
   {% endfor %}
 </main>
 {% endblock %}
+{% block scripts %}<script>
+// ▲▼ move a row (the order on the page is saved as the order of the choices); hiding a value that is in use asks first.
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-mv]');
+  if (!b) return;
+  const tr = b.closest('tr'), other = +b.dataset.mv < 0 ? tr.previousElementSibling : tr.nextElementSibling;
+  if (other) +b.dataset.mv < 0 ? other.before(tr) : other.after(tr);
+});
+document.addEventListener('change', e => {
+  const c = e.target.closest('input[name=active]');
+  if (c && !c.checked && +c.dataset.used > 0 && !confirm(`Có ${c.dataset.used} mẫu đang dùng mục này. Mẫu cũ vẫn giữ nguyên, chỉ không chọn được cho mẫu mới. Bỏ tick?`)) c.checked = true;
+});
+</script>{% endblock %}

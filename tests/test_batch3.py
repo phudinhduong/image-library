@@ -112,6 +112,20 @@ class Trash(Base):
         self.assertEqual(self.conn.execute("SELECT photo_code FROM photo").fetchone()[0], self.ca + "_2")
         self.assertEqual(images.trash_list(self.photos), [])
 
+    def test_full_size_view_and_restore_several_at_once(self):
+        names = []
+        for color in ("red", "blue"):
+            code = self.add(color)
+            ph = self.conn.execute("SELECT id FROM photo WHERE photo_code = ?", (code,)).fetchone()[0]
+            images.delete_photo(self.conn, self.photos, ph)
+            names.append(code)
+        self.assertEqual(self.client.get(f"/thung-rac/anh/{names[0]}").status_code, 200)
+        self.assertEqual(self.client.get("/thung-rac/anh/..%2F..").status_code, 404)
+        r = self.client.post("/thung-rac/khoi-phuc", data={"name": list(dict.fromkeys(t["name"] for t in images.trash_list(self.photos)))},
+                             follow_redirects=False)
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/thung-rac?saved=restored&n=2"))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM photo").fetchone()[0], 2)
+
     def test_names_cannot_leave_the_trash_folder(self):
         self.assertEqual(self.client.get("/thung-rac/img/..%2F..").status_code, 404)
         self.assertEqual(self.client.post("/thung-rac/khoi-phuc", data={"name": "../x"}).status_code, 422)

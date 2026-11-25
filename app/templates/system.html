@@ -4,6 +4,14 @@
 <main class="page">
   <h1>Hệ thống</h1>
 
+  <section class="panel statusbox" aria-label="Tình trạng">
+    <h2>Tình trạng</h2>
+    <p><span class="chip {{ s.backup_state }}">{{ s.backup_text }}</span>
+       <span class="chip {{ s.disk_state }}">{{ s.disk_text }}</span>
+       <span class="chip ok">Máy chủ chạy từ {{ s.started }}</span></p>
+    {% if s.backup_state != 'ok' or s.disk_state != 'ok' %}<p class="hint">Màu đỏ cần xử lý: sao lưu hằng đêm lúc 23:00, nếu lâu không có bản mới thì kiểm tra máy có bật vào giờ đó không.</p>{% endif %}
+  </section>
+
   <section class="panel">
     <h2>Địa chỉ cho nhân viên</h2>
     <p class="bigaddr">{{ s.address }}</p>

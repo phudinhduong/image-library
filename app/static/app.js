@@ -121,6 +121,38 @@
     if (e.persisted) document.querySelectorAll('[type=submit]').forEach(b => { b.disabled = false; });
   });
 
+  // "Gửi loạt": remember which products had their description copied today (to know what was already sent), and the
+  // last selection (to send the same set again). Kept in this browser only.
+  const SENT_KEY = 'kho.sent', LAST_KEY = 'kho.lastbatch';
+  const sentMap = () => { try { return JSON.parse(localStorage.getItem(SENT_KEY)) || {}; } catch { return {}; } };
+  const today = () => new Date().toDateString();
+  const showSent = () => {
+    const m = sentMap();
+    document.querySelectorAll('#batchpage [data-pid]').forEach(li => {
+      const t = m[li.dataset.pid], badge = li.querySelector('.sentbadge');
+      const ok = t && new Date(t).toDateString() === today();
+      badge.hidden = !ok;
+      if (ok) badge.textContent = '✓ đã chép lúc ' + new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    });
+  };
+  function markSent(ids) {
+    const m = sentMap(), now = new Date().toISOString();
+    ids.forEach(i => { m[i] = now; });
+    for (const k of Object.keys(m)) if (new Date(m[k]).toDateString() !== today()) delete m[k];   // only today's matter
+    try { localStorage.setItem(SENT_KEY, JSON.stringify(m)); } catch { /* private mode */ }
+    showSent();
+  }
+  showSent();
+  document.addEventListener('click', e => {                    // remember the selection just before "Bỏ chọn tất cả" clears it
+    if (e.target.closest('[data-unpick-all]') && picked().length) try { localStorage.setItem(LAST_KEY, JSON.stringify(picked())); } catch { /* private mode */ }
+  }, true);
+  const last = $('#lastbatch');
+  if (last) {
+    let ids = [];
+    try { ids = JSON.parse(localStorage.getItem(LAST_KEY)) || []; } catch { /* none */ }
+    if (ids.length) { last.hidden = false; last.querySelector('a').href = '/gui-loat?ids=' + ids.join(','); last.querySelector('.hint').textContent = `(${ids.length} mẫu)`; }
+  }
+
   // Copy text. navigator.clipboard needs HTTPS, so fall back to a hidden textarea on plain http.
   async function copyText(text) {
     try {
@@ -139,6 +171,7 @@
       await copyText(b.dataset.copy);
       const old = b.dataset.label || b.textContent; b.dataset.label = old;   // feedback on the button itself: always in view
       b.textContent = 'Đã chép ✓';
+      if (b.dataset.sent) markSent(b.dataset.sent.split(',').map(Number));
       clearTimeout(b.resetTimer); b.resetTimer = setTimeout(() => { b.textContent = old; }, 2000);
     }
     catch { say('Không chép được, hãy bôi đen và chép tay'); }
@@ -167,6 +200,23 @@
       } catch { /* fall through to the hint */ }
     }
     say('Trình duyệt này chưa hỗ trợ gửi trực tiếp (cần HTTPS). Nhấn giữ ảnh để lưu, hoặc bấm "Tải về".');
+  });
+})();
+
+// Text size button in the footer: Vừa -> Lớn -> Rất lớn (page zoom, kept in this browser only).
+(() => {
+  const btn = document.getElementById('zoombtn');
+  if (!btn) return;
+  const STEPS = [['1', 'Vừa'], ['1.15', 'Lớn'], ['1.3', 'Rất lớn']];
+  let at = 0;
+  try { at = Math.max(0, STEPS.findIndex(([v]) => v === localStorage.getItem('zoom'))); } catch { /* none */ }
+  const show = () => { btn.textContent = 'Cỡ chữ: ' + STEPS[at][1]; };
+  show();
+  btn.addEventListener('click', () => {
+    at = (at + 1) % STEPS.length;
+    document.documentElement.style.zoom = STEPS[at][0] === '1' ? '' : STEPS[at][0];
+    try { at ? localStorage.setItem('zoom', STEPS[at][0]) : localStorage.removeItem('zoom'); } catch { /* private mode */ }
+    show();
   });
 })();
 

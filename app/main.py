@@ -21,7 +21,7 @@ from app import api, auth, batch, catalog, db, entry, images, layout, pricing, q
 
 HERE = Path(__file__).parent
 # /bang columns: (key, title, sortable, shown at first)
-TABLE_COLS = [("code", "Mã", True, True), ("flower", "Hoa", True, True), ("color", "Màu", True, True), ("plants", "Số cây", True, True),
+TABLE_COLS = [("code", "Mã", True, True), ("thumb", "Ảnh", False, False), ("flower", "Hoa", True, True), ("color", "Màu", True, True), ("plants", "Số cây", True, True),
               ("spikes", "Số vòi", True, False), ("style", "Kiểu trồng", True, True), ("pot", "Loại chậu", True, True),
               ("maker", "Thợ làm", True, True), ("ref", "Giá hoa tham khảo", False, True), ("pot_price", "Giá chậu", True, True), ("ref_total", "Giá chậu hoa tham khảo", False, True),
               ("photos", "Số ảnh", True, True), ("tags", "Thẻ", False, False), ("note", "Ghi chú", False, True),
@@ -535,7 +535,7 @@ def create_app(db_path=None, photos_root=None):
         entry.stash_drop(stash, photo_token)
         if problems:
             return render_edit(request, conn, pid, ["Đã lưu phần còn lại, nhưng có ảnh chưa xử lý được:"] + problems)
-        return RedirectResponse(f"/p/{pid}/sua?saved=1", status_code=303)
+        return RedirectResponse(f"/p/{pid}/sua?saved=1" + ("&embed=1" if request.query_params.get("embed") else ""), status_code=303)
 
     # --- duplicate check while photos are being chosen --------------------------
 
@@ -592,13 +592,26 @@ def create_app(db_path=None, photos_root=None):
             raise HTTPException(404)
         return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/thung-rac/anh/{name}")
+    def trash_full(name: str):
+        f = images.trash_photo(photos_root, name)
+        if f is None:
+            raise HTTPException(404)
+        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
     @app.post("/thung-rac/khoi-phuc")
-    def trash_restore(request: Request, name: str = Form(""), conn=Depends(get_conn)):
-        try:
-            images.restore_from_trash(conn, photos_root, name)
-        except ValueError as e:
-            return render_trash(request, [str(e)], status=422)
-        return RedirectResponse("/thung-rac?saved=restored", status_code=303)
+    def trash_restore(request: Request, name: list[str] = Form([]), conn=Depends(get_conn)):
+        """Restore one or several trashed photos; the ones that fail are reported, the rest are restored anyway."""
+        ok, errors = 0, []
+        for n in name or [""]:
+            try:
+                images.restore_from_trash(conn, photos_root, n)
+                ok += 1
+            except ValueError as e:
+                errors.append(str(e))
+        if errors:
+            return render_trash(request, errors, saved="restored" if ok else "", n=ok, status=422)
+        return RedirectResponse(f"/thung-rac?saved=restored&n={ok}", status_code=303)
 
     @app.post("/thung-rac/don")
     def trash_purge():

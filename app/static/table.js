@@ -14,6 +14,31 @@
   }));
   apply();
 
+  // "Hiện ảnh" / "Ẩn ảnh": the photo column is one of the columns, this is just a shortcut to it.
+  const thumbBox = boxes.find(b => b.dataset.col === 'thumb'), thumbBtn = document.getElementById('thumbtoggle');
+  const syncThumb = () => { if (thumbBtn && thumbBox) { thumbBtn.textContent = thumbBox.checked ? '🖼 Ẩn ảnh' : '🖼 Hiện ảnh'; thumbBtn.setAttribute('aria-pressed', String(thumbBox.checked)); } };
+  thumbBox?.addEventListener('change', syncThumb);
+  thumbBtn?.addEventListener('click', () => { thumbBox.checked = !thumbBox.checked; thumbBox.dispatchEvent(new Event('change')); });
+  syncThumb();
+
+  // "Sửa": the edit page opens in a pop-up over the table (it is the same page, shown without the site header);
+  // when it reports "saved" the table is reloaded so the row shows the new values.
+  const dlg = document.getElementById('editdlg'), frame = document.getElementById('editframe');
+  const closeEdit = () => { if (dlg?.open) dlg.close(); frame.src = 'about:blank'; };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-edit]');
+    if (b && dlg) {
+      document.getElementById('editttl').textContent = 'Sửa ' + b.dataset.code;
+      frame.src = '/p/' + b.dataset.edit + '/sua?embed=1';
+      dlg.showModal();
+    } else if (e.target.closest('[data-closeedit]')) closeEdit();
+  });
+  dlg?.addEventListener('click', e => { if (e.target === dlg) closeEdit(); });           // click on the dark area
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data?.kho) return;
+    if (e.data.kho === 'saved') location.reload(); else if (e.data.kho === 'close') closeEdit();
+  });
+
   // --- Edit a cell in place: Enter/F2/typing opens it, Enter saves and goes down, Esc cancels, arrows move between cells.
   const table = document.getElementById('bang'), msg = document.getElementById('cellmsg');
   if (!table) return;

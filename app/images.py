@@ -327,6 +327,12 @@ def trash_thumb(root, name):
     return next(d.glob("thumb/*.jpg"), None) if d else None
 
 
+def trash_photo(root, name):
+    """The full-size sendable picture of a trashed photo (for a closer look before restoring), or None."""
+    d = _trash_folder(root, name)
+    return (next(d.glob("co_ma/*.jpg"), None) or next(d.glob("thumb/*.jpg"), None)) if d else None
+
+
 def restore_from_trash(conn, root, name):
     """Draw the deleted photo again from its original and attach it to its product with a new number. Returns the new photo code."""
     d = _trash_folder(root, name)

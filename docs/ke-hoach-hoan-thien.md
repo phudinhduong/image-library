@@ -32,16 +32,16 @@
 
 | # | Trang | Đề xuất |
 |---|---|---|
-| B1 | Bảng `/bang` | Trên điện thoại: ẩn bớt cột mặc định (chỉ Mã, Hoa, Giá chậu), ô tick và nút nhỏ dưới 36px cần to lên |
-| B2 | Gửi loạt `/gui-loat` | Nhớ lần gửi gần nhất; gửi xong hiện "đã chép" cho từng mẫu để biết mẫu nào đã gửi khách nào |
-| B3 | Thêm mẫu | "Áp dụng vị trí mã, logo cho tất cả ảnh"; chạm góc ảnh để đặt mã |
-| B4 | Thêm mẫu | Nhớ thợ và loại chậu dùng gần nhất làm mặc định (nhân viên thường nhập liền một lô cùng thợ) |
-| B5 | Danh mục `/danh-muc` | Kéo thả đổi thứ tự; báo "đang có N mẫu dùng" trước khi ẩn một mục |
-| B6 | Thùng rác | Xem ảnh lớn trước khi khôi phục; khôi phục nhiều ảnh một lúc |
-| B7 | Hệ thống | Báo trạng thái sao lưu, dung lượng ổ đĩa, lần khởi động cuối bằng chữ dễ hiểu và có màu |
-| B8 | Mọi trang | Tên trang trên thanh menu cho điện thoại: gom các mục quản trị vào một nút "Quản trị" thay vì cuộn ngang |
-| B9 | Truy cập | Rà tương phản màu ở chế độ tối (chữ phụ trên nền thẻ), thêm "bỏ qua tới nội dung", cỡ chữ chỉnh được |
-| B10 | Cài như app | Manifest đã có; thêm hướng dẫn "Thêm vào màn hình chính" ngay trong trang Hướng dẫn |
+| B1 | **Xong:** Bảng trên điện thoại thành từng thẻ, ô tick to hơn (2026-11-25) |
+| B2 | **Xong:** Gửi loạt: hiện "✓ đã chép lúc …" cho từng mẫu trong ngày, nút "Gửi lại lần trước" (2026-11-25) |
+| B3 | **Xong:** Thêm mẫu: nút "Áp dụng cho tất cả ảnh", chạm góc ảnh để đặt mã (2026-11-25) |
+| B4 | **Xong:** Thêm mẫu: nhớ thợ và loại chậu dùng gần nhất trên mỗi máy (2026-11-25) |
+| B5 | **Xong:** Danh mục: nút ▲▼ đổi thứ tự (lưu theo thứ tự hàng), hỏi lại khi bỏ tick một mục đang có mẫu dùng (2026-11-25) |
+| B6 | **Xong:** Thùng rác: bấm ảnh để xem lớn, tick nhiều ảnh rồi khôi phục một lần (2026-11-25) |
+| B7 | **Xong:** Hệ thống: khối Tình trạng có chip màu cho sao lưu, ổ đĩa (đỏ khi còn dưới 10 GB), giờ máy chủ chạy (2026-11-25) |
+| B8 | **Xong:** Menu gom mục quản trị vào nút Quản trị (2026-11-25) |
+| B9 | **Xong:** Có "Bỏ qua tới nội dung" và nút Cỡ chữ (Vừa, Lớn, Rất lớn) ở chân trang (2026-11-25) |
+| B10 | **Xong:** Hướng dẫn có mục Thêm vào màn hình chính (2026-11-25) |
 
 ### C. Hạ tầng (chặn một số tính năng, không phải giao diện)
 

@@ -63,7 +63,7 @@ Ví dụ: `242 - 4 bầu - tc - anh khanh`. Số trơn như `500` không rõ là
 
 ## Bảng nội bộ
 
-Bấm **Bảng** trên thanh trên cùng: toàn bộ kho dạng bảng, không ảnh. Gõ vào ô tìm (mã, hoa, màu, thợ, ghi chú), mở **Bộ lọc** để lọc nhiều điều kiện, bấm tiêu đề cột để sắp xếp (bấm lần nữa để đảo), nút **Cột** để bật tắt cột. Gửi link của trang cho người khác là họ thấy đúng bảng đó. Tick các dòng rồi bấm **Gửi loạt** ở thanh dưới. Bảng có ba cột giá: **Giá hoa tham khảo**, **Giá chậu**, **Giá chậu hoa tham khảo** (= giá hoa + giá chậu theo công thức). Chỉ admin sửa giá chậu và thấy nút **Xuất CSV**.
+Bấm **Bảng** trên thanh trên cùng: toàn bộ kho dạng bảng, không ảnh. Gõ vào ô tìm (mã, hoa, màu, thợ, ghi chú), mở **Bộ lọc** để lọc nhiều điều kiện, bấm tiêu đề cột để sắp xếp (bấm lần nữa để đảo), nút **Cột** để bật tắt cột. Gửi link của trang cho người khác là họ thấy đúng bảng đó. Tick các dòng rồi bấm **Gửi loạt** ở thanh dưới. Bảng có ba cột giá: **Giá hoa tham khảo**, **Giá chậu**, **Giá chậu hoa tham khảo** (= giá hoa + giá chậu theo công thức). Nút **🖼 Hiện ảnh** bật tắt cột ảnh nhỏ. Mỗi dòng có nút **✎ Sửa**: bấm thì form sửa mở ngay trong cửa sổ nhỏ phía trên bảng, lưu xong bảng tự cập nhật. Chỉ admin sửa giá chậu và thấy nút **Xuất CSV**.
 
 **Sửa ngay trong bảng:** bấm vào ô **ghi chú** (admin thêm ô **giá chậu**), hoặc di chuyển bằng phím mũi tên rồi gõ luôn. **Enter** lưu và xuống dòng dưới, **Esc** hủy. Ô báo đỏ là chưa lưu, đọc dòng báo lỗi phía trên bảng.
 
@@ -87,3 +87,15 @@ Thiếu một kiểu trồng hay loại chậu trong danh sách chọn? Vào **D
 ## Giao diện sáng hoặc tối
 
 Ở chân trang có nút **Giao diện**: bấm để đổi giữa *Tự động* (theo điện thoại hoặc máy tính), *Sáng* và *Tối*. Lựa chọn được nhớ riêng trên từng thiết bị.
+
+## Thêm vào màn hình chính (mở như một ứng dụng)
+
+- **iPhone (Safari):** mở địa chỉ kho ảnh, bấm nút **Chia sẻ** (hình ô vuông có mũi tên lên), chọn **Thêm vào Màn hình chính**, bấm **Thêm**.
+- **Android (Chrome):** mở địa chỉ kho ảnh, bấm dấu **ba chấm** góc trên bên phải, chọn **Thêm vào màn hình chính** (hoặc **Cài đặt ứng dụng**).
+
+Từ đó có biểu tượng "Kho ảnh" trên màn hình, bấm vào là mở thẳng, không còn thanh địa chỉ.
+
+## Chữ to hơn
+
+Chân trang có nút **Cỡ chữ**: bấm để đổi giữa Vừa, Lớn, Rất lớn. Lựa chọn được nhớ riêng trên mỗi máy.
+

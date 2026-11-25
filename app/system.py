@@ -79,7 +79,11 @@ def collect(db_path, photos_root, address):
     disk_root = db_path.resolve().anchor or str(db_path.resolve().parent)
     free = shutil.disk_usage(db_path.resolve().parent).free
     state, text = backup_state(db_path)
+    gb = free / 2 ** 30
+    disk_state = "ok" if gb >= 10 else "warn"
     return {
+        "disk_state": disk_state,
+        "disk_text": f"Ổ đĩa còn trống {human(free)}" + ("" if disk_state == "ok" else " (sắp đầy, dọn bớt hoặc chuyển ảnh sang ổ khác)"),
         "address": address, "version": version, "counts": counts,
         "db_size": human(_size(db_path)), "photos_size": human(_size(photos_root)),
         "trash_size": human(_size(photos_root / "_trash")), "free": human(free), "disk": disk_root,

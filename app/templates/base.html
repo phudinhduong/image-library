@@ -8,10 +8,12 @@
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <meta name="theme-color" content="#2f6b4f">
+  <script>try { var z = localStorage.getItem('zoom'); if (z) document.documentElement.style.zoom = z; } catch (e) {}</script>
   <script>try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
+<body{% if request.query_params.get('embed') %} class="embed"{% endif %}>
+<a class="skip" href="#content">Bỏ qua tới nội dung</a>
 {% set path = request.url.path %}
 {% set me = request.state.user %}
 {% set is_admin = me and me.role == 'admin' %}
@@ -39,6 +41,7 @@
   </div>
 </header>
 
+<div id="content" tabindex="-1"></div>
 {% block body %}{% endblock %}
 
 {% set foot = footer() %}
@@ -47,6 +50,7 @@
     {% if is_admin %}<a class="chip {{ foot.backup_state }}" href="/he-thong">{{ foot.backup_text }}</a>{% endif %}
     {% if foot.count is not none %}<span class="muted">{{ foot.count }} mẫu</span>{% endif %}
     <span class="spacer"></span>
+    <button type="button" class="themebtn" id="zoombtn" aria-label="Cỡ chữ">Cỡ chữ: Vừa</button>
     <button type="button" class="themebtn" id="themebtn" aria-label="Giao diện sáng, tối hoặc theo hệ thống">Giao diện: Tự động</button>
     <a href="/huong-dan">Hướng dẫn</a>
     {% if is_admin %}<a href="/cau-hinh-anh">Logo</a>

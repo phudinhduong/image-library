@@ -3,26 +3,35 @@
 {% block body %}
 <main class="page wide">
   <h1>Thùng rác ảnh</h1>
-  {% if saved == 'restored' %}<p class="okmsg" role="status">Đã khôi phục ảnh (được đánh số mới ở cuối mẫu).</p>{% endif %}
+  {% if saved == 'restored' %}<p class="okmsg" role="status">Đã khôi phục {{ n or 1 }} ảnh (được đánh số mới ở cuối mẫu).</p>{% endif %}
   {% if saved == 'purged' %}<p class="okmsg" role="status">Đã xóa hẳn {{ n }} ảnh quá {{ days }} ngày.</p>{% endif %}
   {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
   <p class="hint">Ảnh bị xóa nằm ở đây. Khôi phục sẽ vẽ lại ảnh từ file gốc và gắn vào mẫu cũ với số ảnh mới (cờ "chỉ nội bộ" cũ không giữ lại). Ảnh quá {{ days }} ngày có thể xóa hẳn để giải phóng ổ đĩa.</p>
   {% if items %}
-  <ul class="photos-edit">
-    {% for it in items %}
-    <li>
-      {% if it.has_thumb %}<img src="/thung-rac/img/{{ it.name }}" alt="{{ it.photo_code }}" loading="lazy">{% endif %}
-      <div>
-        <strong>{{ it.photo_code }}</strong>
-        <span class="hint">xóa lúc {{ it.deleted.strftime('%d/%m/%Y %H:%M') }}</span>
-        <form method="post" action="/thung-rac/khoi-phuc"><input type="hidden" name="name" value="{{ it.name }}"><button type="submit" class="ghostbtn">Khôi phục</button></form>
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
+  <form method="post" action="/thung-rac/khoi-phuc">
+    <ul class="photos-edit">
+      {% for it in items %}
+      <li>
+        {% if it.has_thumb %}<a href="/thung-rac/anh/{{ it.name }}" target="_blank" title="Bấm để xem ảnh lớn"><img src="/thung-rac/img/{{ it.name }}" alt="{{ it.photo_code }}" loading="lazy"></a>{% endif %}
+        <div>
+          <strong>{{ it.photo_code }}</strong>
+          <span class="hint">xóa lúc {{ it.deleted.strftime('%d/%m/%Y %H:%M') }}</span>
+          <label class="check"><input type="checkbox" name="name" value="{{ it.name }}"> Chọn để khôi phục</label>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="actions">
+      <button type="button" class="ghostbtn" id="trashall">Chọn tất cả</button>
+      <button type="submit" class="primary">Khôi phục các ảnh đã chọn</button>
+    </div>
+  </form>
   <form method="post" action="/thung-rac/don"><button type="submit" class="ghostbtn" onclick="return confirm('Xóa hẳn mọi ảnh trong thùng rác quá {{ days }} ngày? Không hoàn tác được.')">Xóa hẳn ảnh quá {{ days }} ngày</button></form>
   {% else %}
   <p class="empty">Thùng rác trống.</p>
   {% endif %}
 </main>
 {% endblock %}
+{% block scripts %}<script>
+document.getElementById('trashall')?.addEventListener('click', () => document.querySelectorAll('input[name=name]').forEach(c => { c.checked = true; }));
+</script>{% endblock %}

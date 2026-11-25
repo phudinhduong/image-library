@@ -52,6 +52,20 @@ class Layout(WebCase):
         self.assertNotIn("sao lưu", page.lower())
         self.assertNotIn("navmore", page)
 
+    def test_skip_link_text_size_and_system_status(self):
+        page = self.client.get("/").text
+        for needle in ('class="skip"', 'id="content"', 'id="zoombtn"'):
+            self.assertIn(needle, page)
+        system_page = self.client.get("/he-thong").text
+        self.assertIn("Tình trạng", system_page)
+        self.assertIn("Ổ đĩa còn trống", system_page)
+
+    def test_catalog_rows_are_saved_in_page_order(self):
+        self.client.post("/danh-muc", data={"kind": "style", "code": ["LL", "TC", "TT"], "name": ["Leo lũa", "Tiểu cảnh", "Truyền thống"],
+                                            "active": ["LL", "TC", "TT"]}, headers={"Referer": "http://testserver/danh-muc"})
+        order = [r[0] for r in self.conn.execute("SELECT code FROM category WHERE kind = 'style' ORDER BY sort_order")]
+        self.assertEqual(order, ["LL", "TC", "TT"])
+
     def test_backup_state_thresholds(self):
         today = date(2026, 11, 12)
         for days_old, state in ((0, "ok"), (1, "ok"), (2, "warn"), (5, "warn")):

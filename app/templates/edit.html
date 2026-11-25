@@ -18,7 +18,7 @@
     <a class="btn ghost" href="/them?from={{ v.id }}">Tạo bản mới từ mẫu này</a>
   </div>
 
-  <form id="editform" novalidate method="post" action="/p/{{ v.id }}/sua" enctype="multipart/form-data">
+  <form id="editform" novalidate method="post" action="/p/{{ v.id }}/sua{% if request.query_params.get('embed') %}?embed=1{% endif %}" enctype="multipart/form-data">
     <input type="hidden" name="version" value="{{ v.version }}">
 
     <fieldset>
@@ -109,7 +109,8 @@
     <label class="check"><input type="checkbox" name="hide" value="1" {% if f.hide %}checked{% endif %} {% if not admin %}disabled{% endif %}> Ẩn khỏi tra cứu (mã vẫn được giữ, không dùng lại){% if not admin %} (chỉ admin){% endif %}</label>
 
     <div class="savebar">
-      <a class="btn ghost" href="{% if v.hidden %}/?hidden=1{% else %}/p/{{ v.id }}{% endif %}">Hủy</a>
+      {% if request.query_params.get('embed') %}<button type="button" class="btn ghost" data-embed-close>Hủy</button>
+      {% else %}<a class="btn ghost" href="{% if v.hidden %}/?hidden=1{% else %}/p/{{ v.id }}{% endif %}">Hủy</a>{% endif %}
       <button type="submit" class="primary" id="savebtn">Lưu thay đổi</button>
     </div>
   </form>
@@ -124,4 +125,10 @@
   {% endif %}
 </main>
 {% endblock %}
-{% block scripts %}<script src="/static/add.js" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/add.js" defer></script>
+{% if request.query_params.get('embed') %}<script>
+// Shown inside the table's pop-up: tell the page around us when to close it.
+const tell = m => parent.postMessage({ kho: m }, location.origin);
+document.addEventListener('click', e => { if (e.target.closest('[data-embed-close]')) tell('close'); });
+{% if saved %}tell('saved');{% endif %}
+</script>{% endif %}{% endblock %}

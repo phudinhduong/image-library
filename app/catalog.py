@@ -79,9 +79,11 @@ def save(conn, kind, rows, new_code="", new_name="", *, prices=None, new_price="
     if errors:
         return errors
     with transaction(conn):
-        for code, name, active in updates:
+        for i, (code, name, active) in enumerate(updates, 1):
             conn.execute("UPDATE category SET name = ?, active = ? WHERE kind = ? AND code = ?",
                          (name, int(active), kind, code))
+            if kind != "flower":                            # the order of the rows on the page is the order of the choices
+                conn.execute("UPDATE category SET sort_order = ? WHERE kind = ? AND code = ?", (i, kind, code))
             if code in price_of:
                 conn.execute("UPDATE category SET price = ? WHERE kind = ? AND code = ?", (price_of[code], kind, code))
         if adding:

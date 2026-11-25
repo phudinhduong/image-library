@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Đăng nhập · Kho ảnh chậu lan{% endblock %}
 {% block body %}
-<main class="addform">
+<main class="addform loginbox">
   <h1>Đăng nhập</h1>
   {% if error %}<ul class="errors" role="alert"><li>{{ error }}</li></ul>{% endif %}
   <form method="post" action="/dang-nhap">

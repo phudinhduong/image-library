@@ -75,15 +75,12 @@ def migrate(conn):
 def flower_head(flowers):
     """Flower part of a 'lan' code. flowers = [(flower_code, spikes, plants), ...].
 
-    'V3'      one flower code
-    'V3-2v'   one flower code, every plant has 2 spikes
+    'V3'      one flower code (spikes are not shown: the quantity part counts them, and a clash gets the next seq)
     'MIX'     two or more different flower codes
     The quantity part of the code is total spikes * collection.qty_multiplier.
     """
     codes = {c for c, _, _ in flowers}
-    if len(codes) > 1:
-        return "MIX"
-    return next(iter(codes)) + ("-2v" if all(s == 2 for _, s, _ in flowers) else "")
+    return "MIX" if len(codes) > 1 else next(iter(codes))
 
 
 def _clean_flowers(flowers):

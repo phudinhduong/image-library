@@ -47,7 +47,8 @@ def _lookup(conn, kind):
 
 def _flower_part(f):
     """Folded text of one '+' piece -> (CODE, spikes, count or None), or None when it is not a flower."""
-    m = FLOWER.fullmatch(f.strip())
+    f = re.sub(r"^(?!mini\b)([a-z]*\d[a-z0-9]*)\s+([abd-wyz])(?=\s|$)", r"\1\2", f.strip())   # 'S22 M' -> 'S22M' (c and x are units)
+    m = FLOWER.fullmatch(f)
     if not m or m.group(2) == "mini" or m.group(2).isalpha() and not (m.group(4) or m.group(5)):
         return None                                          # a plain word is a note, not a flower code
     pre, code, sp, a, b = m.groups()

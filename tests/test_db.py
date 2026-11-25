@@ -40,8 +40,8 @@ class Arrangement(unittest.TestCase):
 
     def test_code_shapes(self):
         self.assertEqual(self.code([("v3", 1, 15)]), "V3-TC-45001")                    # 15 spikes * 3
-        self.assertEqual(self.code([("V3", 2, 3)]), "V3-2v-TC-18001")                  # 3 plants * 2 spikes * 3
-        self.assertEqual(self.code([("V3", 1, 5), ("V3", 2, 3)]), "V3-TC-33001")       # same flower, mixed spikes: no -2v
+        self.assertEqual(self.code([("V3", 2, 3)]), "V3-TC-18001")                     # 3 plants * 2 spikes * 3
+        self.assertEqual(self.code([("V3", 1, 5), ("V3", 2, 3)]), "V3-TC-33001")       # same flower, spikes not in the code
         self.assertEqual(self.code([("V3", 1, 5), ("A33", 1, 10)], "TT"), "MIX-TT-45001")
 
     def test_sequence_per_group_and_never_reused(self):

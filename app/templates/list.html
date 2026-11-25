@@ -2,7 +2,7 @@
 {% block body %}
 <header class="top">
   <form id="search" method="get" action="/" autocomplete="off">
-    <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, mã hoa hoặc kiểu: V3, LL, leo lũa…" aria-label="Tìm kiếm" autofocus>
+    <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, mã hoa hoặc kiểu: V3, LL, leo lũa…" aria-label="Tìm kiếm">
     <details class="filters" {% if active_filters %}open{% endif %}>
       <summary>Bộ lọc{% if active_filters %} ({{ active_filters }}){% endif %}</summary>
       <div class="filter-grid">
@@ -67,7 +67,8 @@
           {% endif %}
           <strong>{{ it.code }}</strong>
           <span class="name">{{ it.name }}</span>
-          <span class="price">{{ it.price }}</span>
+          <span class="price" title="Giá chậu hoa tham khảo">{{ it.price }}</span>
+          <span class="hint sub">Hoa {{ it.flower_price }} · Chậu {{ it.pot_price }}</span>
         </a>
       </li>
       {% endfor %}

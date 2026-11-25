@@ -21,7 +21,7 @@ def add_pot_model(conn, code="BOM85"):
 class Migrate(unittest.TestCase):
     def test_idempotent_and_seeded(self):
         conn = fresh()
-        self.assertEqual(db.migrate(conn), 11)          # second run changes nothing
+        self.assertEqual(db.migrate(conn), 12)          # second run changes nothing
         self.assertEqual(conn.execute("SELECT qty_multiplier FROM collection WHERE code='lan'").fetchone()[0], 3)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM category WHERE kind='style'").fetchone()[0], 3)
 
@@ -39,18 +39,18 @@ class Arrangement(unittest.TestCase):
         return db.create_arrangement(self.conn, flowers, style, **kw)[1]
 
     def test_code_shapes(self):
-        self.assertEqual(self.code([("v3", 1, 15)]), "V3-45-TC-01")                    # 15 spikes * 3
-        self.assertEqual(self.code([("V3", 2, 3)]), "V3-2v-18-TC-01")                  # 3 plants * 2 spikes * 3
-        self.assertEqual(self.code([("V3", 1, 5), ("V3", 2, 3)]), "V3-33-TC-01")       # same flower, mixed spikes: no -2v
-        self.assertEqual(self.code([("V3", 1, 5), ("A33", 1, 10)], "TT"), "MIX-45-TT-01")
+        self.assertEqual(self.code([("v3", 1, 15)]), "V3-TC-45001")                    # 15 spikes * 3
+        self.assertEqual(self.code([("V3", 2, 3)]), "V3-2v-TC-18001")                  # 3 plants * 2 spikes * 3
+        self.assertEqual(self.code([("V3", 1, 5), ("V3", 2, 3)]), "V3-TC-33001")       # same flower, mixed spikes: no -2v
+        self.assertEqual(self.code([("V3", 1, 5), ("A33", 1, 10)], "TT"), "MIX-TT-45001")
 
     def test_sequence_per_group_and_never_reused(self):
-        self.assertEqual(self.code([("V3", 1, 15)]), "V3-45-TC-01")
+        self.assertEqual(self.code([("V3", 1, 15)]), "V3-TC-45001")
         pid, c2 = db.create_arrangement(self.conn, [("V3", 1, 15)], "TC")
-        self.assertEqual(c2, "V3-45-TC-02")
-        self.assertEqual(self.code([("V3", 1, 15)], "TT"), "V3-45-TT-01")              # other group restarts
+        self.assertEqual(c2, "V3-TC-45002")
+        self.assertEqual(self.code([("V3", 1, 15)], "TT"), "V3-TT-45001")              # other group restarts
         self.conn.execute("DELETE FROM product WHERE id = ?", (pid,))                  # delete the last one...
-        self.assertEqual(self.code([("V3", 1, 15)]), "V3-45-TC-03")                    # ...its code is not reused
+        self.assertEqual(self.code([("V3", 1, 15)]), "V3-TC-45003")                    # ...its code is not reused
 
     def test_totals_and_flower_lines(self):
         pid, _ = db.create_arrangement(self.conn, [("V3", 1, 5), ("A33", 2, 10)], "TT", pot_type="BT", pot_price=900000)
@@ -70,7 +70,7 @@ class Arrangement(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):                                 # duplicate flower line
             db.create_arrangement(self.conn, [("V3", 1, 1), ("V3", 1, 2)], "TC")
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM group_counter").fetchone()[0], 0)
-        self.assertEqual(self.code([("V3", 1, 1)]), "V3-3-TC-01")
+        self.assertEqual(self.code([("V3", 1, 1)]), "V3-TC-3001")
         self.assertFalse(self.conn.in_transaction)
 
 
@@ -146,8 +146,8 @@ class Backup(unittest.TestCase):
         self.assertEqual([p.name for p in self.dest.iterdir()], ["kho-2026-11-11.db"])       # one file: no .part, -wal or -shm
         copy = sqlite3.connect(path)
         self.addCleanup(copy.close)
-        self.assertEqual(copy.execute("SELECT code FROM product").fetchone()[0], "V3-9-TC-01")
-        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 11)
+        self.assertEqual(copy.execute("SELECT code FROM product").fetchone()[0], "V3-TC-9001")
+        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 12)
 
     def test_same_day_replaces_and_old_copies_are_pruned(self):
         day = date(2026, 11, 1)

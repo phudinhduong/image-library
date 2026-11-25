@@ -77,7 +77,7 @@ Các phần cách nhau bằng dấu `-`, dấu `,`, hoặc xuống dòng. Không
 Ví dụ:
 
 ```
-242 - 4 bầu - tc - anh khanh                    → 242 × 4, Tiểu cảnh, thợ Khánh           → mã 242-12-TC-01
+242 - 4 bầu - tc - anh khanh                    → 242 × 4, Tiểu cảnh, thợ Khánh           → mã 242-TC-12001
 V3 x5 + A33 x10 - tt - bt - 1.5tr - chị lan      → V3 ×5, A33 ×10, Truyền thống, Bát Tràng, 1.500.000, thợ Lan
 V3 2v x3 - ll - khanh - thiệp sinh nhật          → V3-2v ×3, Leo lũa, thợ Khánh, ảnh nội bộ, ghi chú "thiệp sinh nhật"
 ```
@@ -99,7 +99,7 @@ Kết quả của bộ đọc `quick.parse(conn, text)`:
 {
   "flowers": [["242", 1, 4]], "colors": {"242": ""}, "style": "TC", "maker": "KH", "pot_type": null,
   "retail": null, "wholesale": null, "internal": false, "note": "",
-  "code": "242-12-TC-01",
+  "code": "242-TC-12001",
   "warnings": ["Mã hoa mới: 242 (chưa có màu)"],
   "errors": []
 }
@@ -144,10 +144,10 @@ Nếu có lỗi thì không tạo gì cả, giống form `/them`. Khi tạo thà
 ```
 Nhân viên gửi trong nhóm Zalo "Nhập mẫu": ảnh + "242 - 4 bầu - tc - anh khanh"
 Javis → POST nhap-nhanh, dry_run=1
-Javis trả lời: "Tạo 242-12-TC-01: 242 ×4 cây, Tiểu cảnh, thợ Khánh, 2 ảnh. Mã hoa mới: 242. Trả lời ok để tạo."
+Javis trả lời: "Tạo 242-TC-12001: 242 ×4 cây, Tiểu cảnh, thợ Khánh, 2 ảnh. Mã hoa mới: 242. Trả lời ok để tạo."
 Nhân viên: "ok"
 Javis → POST nhap-nhanh (cùng text, message_id, ảnh), không có dry_run
-Javis trả lời: "Đã tạo 242-12-TC-01 · http://.../p/57"
+Javis trả lời: "Đã tạo 242-TC-12001 · http://.../p/57"
 ```
 
 - Bước xác nhận nằm hoàn toàn ở phía Javis, nên server không cần bảng "mẫu nháp". Mã chỉ được giữ chỗ khi tạo thật. Khi đã dùng quen thì có thể bỏ bước xác nhận cho tin không có cảnh báo.
@@ -161,7 +161,7 @@ Một trang để xem toàn bộ kho dạng bảng, không có ảnh, tải nhan
 
 | Cột | Nội dung | Sắp xếp |
 |---|---|---|
-| Mã | `242-12-TC-01`, bấm vào mở `/p/...` | có |
+| Mã | `242-TC-12001`, bấm vào mở `/p/...` | có |
 | Hoa | `242 ×4 (Trắng), A33 ×2 (Tím)` | có (theo mã hoa chính) |
 | Màu | các màu của mẫu | có |
 | Số cây / Số vòi | tổng | có |

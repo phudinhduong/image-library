@@ -2,9 +2,19 @@
   --bg: #fafaf8; --card: #ffffff; --text: #1d2420; --muted: #66706a; --line: #e2e5e1;
   --accent: #2f6b4f; --accent-text: #ffffff; --price: #9a3b2e; --ok: #2f6b4f; --warn: #9a3b2e; --hdr: 52px;
 }
+/* Theme: follows the system unless the footer button set data-theme="light" or "dark" on <html>. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"] {
+  --bg: #151816; --card: #1e2220; --text: #e8ece9; --muted: #98a39c; --line: #2f3632;
+  --accent: #5fb38a; --accent-text: #0f1512; --price: #f0a090; --ok: #5fb38a; --warn: #f0a090;
+}
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #151816; --card: #1e2220; --text: #e8ece9; --muted: #98a39c; --line: #2f3632;
-          --accent: #5fb38a; --accent-text: #0f1512; --price: #f0a090; --ok: #5fb38a; --warn: #f0a090; }
+  :root:not([data-theme="light"]) {
+    --bg: #151816; --card: #1e2220; --text: #e8ece9; --muted: #98a39c; --line: #2f3632;
+    --accent: #5fb38a; --accent-text: #0f1512; --price: #f0a090; --ok: #5fb38a; --warn: #f0a090;
+  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
@@ -306,7 +316,7 @@ table.bang th, table.bang td { text-align: left; padding: 6px 10px; border-botto
 table.bang thead th { position: sticky; top: 0; background: var(--card); z-index: 1; font-size: 13px; }
 table.bang th a { color: var(--muted); text-decoration: none; font-weight: 600; }
 table.bang tr.is-hidden { opacity: .5; }
-table.bang .bad { color: #c0392b; font-weight: 700; }
+table.bang .bad { color: var(--price); font-weight: 700; }
 table.bang .pickcol { width: 32px; }
 table.bang td[data-col="note"] { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 table.bang :is(th, td)[data-col="retail"], table.bang :is(th, td)[data-col="wholesale"], table.bang :is(th, td)[data-col="plants"],
@@ -364,3 +374,22 @@ table.bang td[data-col="flower"] { white-space: normal; min-width: 160px; }
 @media (hover: hover) and (pointer: fine) { .dropnote { display: block; } }      /* a mouse can drag; a phone cannot */
 .photobtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dragging .dropbox { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+.themebtn { background: transparent; color: var(--muted); border: 1px solid var(--line); min-height: 36px; padding: 0 12px; font-size: 14px; font-weight: 500; border-radius: 8px; }
+/* header on phones: the name is dropped (kept as a tooltip), the logout button never wraps, the menu scrolls */
+.whoami { flex: none; }
+.whoami button { white-space: nowrap; min-height: 36px; padding: 0 12px; font-size: 14px; }
+.whoami a { white-space: nowrap; }
+@media (max-width: 539px) { .whoami a { display: none; } .site-in { gap: 6px; } }
+/* phones: 16px fields (iOS zooms into smaller ones); long code or keys scroll inside their box, not the page */
+@media (max-width: 767px) { input, select, textarea { font-size: 16px !important; } }
+.panel { overflow-x: auto; }
+pre { overflow-x: auto; max-width: 100%; }
+
+.prices { display: grid; gap: 4px; margin: 8px 0 12px; max-width: 420px; }
+.prices div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.prices dt { color: var(--muted); }
+.prices dd { margin: 0; font-weight: 600; }
+.prices .total dt { color: var(--text); font-weight: 600; }
+.prices .total dd { color: var(--price); }
+.card .sub { display: block; font-size: 12px; }

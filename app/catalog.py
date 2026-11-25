@@ -11,7 +11,7 @@ from app.entry import parse_int
 
 # kind -> (title, product column that uses it, hint)
 KINDS = {
-    "style": ("Kiểu trồng", "style", "Mã nằm trong mã sản phẩm (V3-45-LL-01), 1 đến 4 chữ hoặc số."),
+    "style": ("Kiểu trồng", "style", "Mã nằm trong mã sản phẩm (V3-LL-45001), 1 đến 4 chữ hoặc số."),
     "pot_type": ("Loại chậu", "pot_type", "Mã ngắn để nhận biết, 1 đến 4 chữ hoặc số."),
     "maker": ("Thợ làm", "maker", "Mã ngắn (ví dụ KH) và tên thợ. Dòng nhập nhanh nhận cả tên lẫn mã."),
     "flower": ("Mã hoa", None, "Mã hoa và màu của nó (ví dụ V3 = Trắng). Mã hoa mới tự vào đây khi có mẫu đầu tiên, màu để trống cho chủ điền."),

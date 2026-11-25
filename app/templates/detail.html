@@ -9,7 +9,11 @@
   <p class="name">{{ p.name }}</p>
   {% if p.tags %}<p class="tags">{% for t in p.tags %}<span class="badge">{{ t }}</span> {% endfor %}</p>{% endif %}
   {% if p.maker %}<p class="hint">Thợ làm: {{ p.maker }}</p>{% endif %}
-  <p class="price">Giá tham khảo: {{ p.ref_price }} <span class="hint">· Giá chậu: {{ p.pot_price }}</span></p>
+  <dl class="prices">
+    <div><dt>Giá hoa tham khảo</dt><dd>{{ p.flower_price }}</dd></div>
+    <div><dt>Giá chậu</dt><dd>{{ p.pot_price }}</dd></div>
+    <div class="total"><dt>Giá chậu hoa tham khảo</dt><dd>{{ p.ref_price }}</dd></div>
+  </dl>
 
   <div class="actions">
     <button type="button" data-copy="{{ p.text }}">Chép mô tả</button>

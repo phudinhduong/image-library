@@ -3,7 +3,7 @@
 {% block body %}
 <main class="page wide">
   <h1>Công thức giá tham khảo</h1>
-  <p class="hint">Giá tham khảo tính từ công thức này khi hiện ra, không lưu vào mẫu. Đổi công thức hay giá kiểu trồng thì mọi mẫu đổi theo. Mẫu thiếu giá chậu hoặc kiểu trồng chưa có giá thì hiện «—». Giá chỉ dùng trong nội bộ, không vào mô tả gửi khách, API hay CSV.</p>
+  <p class="hint">Giá chậu hoa tham khảo tính từ công thức này (giá hoa tham khảo là cùng công thức nhưng không tính giá chậu) khi hiện ra, không lưu vào mẫu. Đổi công thức hay giá kiểu trồng thì mọi mẫu đổi theo. Mẫu thiếu giá chậu hoặc kiểu trồng chưa có giá thì hiện «—». Giá chỉ dùng trong nội bộ, không vào mô tả gửi khách, API hay CSV.</p>
   {% if saved %}<p class="okmsg" role="status">Đã lưu công thức.</p>{% endif %}
   {% if error %}<ul class="errors" role="alert"><li>{{ error }}</li></ul>{% endif %}
   <form method="post" action="/cong-thuc-gia">
@@ -16,11 +16,11 @@
 
   <h2>Xem thử trên các mẫu mới nhất</h2>
   <table class="cat">
-    <thead><tr><th>Mã</th><th>Kiểu trồng</th><th>Giá chậu</th><th>Giá kiểu</th><th>Số cây</th><th>Số cành</th><th>Giá tham khảo</th></tr></thead>
+    <thead><tr><th>Mã</th><th>Kiểu trồng</th><th>Giá chậu</th><th>Giá kiểu</th><th>Số cây</th><th>Số cành</th><th>Giá hoa tham khảo</th><th>Giá chậu hoa tham khảo</th></tr></thead>
     <tbody>
       {% for r in rows %}<tr><td>{{ r.code }}</td><td>{{ r.style }}</td><td>{{ money(r.pot_price) }}</td><td>{{ money(r.style_price) }}</td>
-        <td>{{ r.plants }}</td><td>{{ r.spikes }}</td><td><strong>{{ money(r.result) }}</strong></td></tr>
-      {% else %}<tr><td colspan="7">Chưa có mẫu nào.</td></tr>{% endfor %}
+        <td>{{ r.plants }}</td><td>{{ r.spikes }}</td><td>{{ money(r.flower) }}</td><td><strong>{{ money(r.result) }}</strong></td></tr>
+      {% else %}<tr><td colspan="8">Chưa có mẫu nào.</td></tr>{% endfor %}
     </tbody>
   </table>
 

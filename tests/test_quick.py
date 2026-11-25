@@ -34,7 +34,7 @@ class Base(unittest.TestCase):
 class Parse(Base):
     def test_plan_examples(self):
         r = self.parse("242 - 4 bầu - tc - anh khanh")
-        self.assertEqual((r["flowers"], r["style"], r["maker"], r["code"], r["errors"]), ([["242", 1, 4]], "TC", "KH", "242-12-TC-01", []))
+        self.assertEqual((r["flowers"], r["style"], r["maker"], r["code"], r["errors"]), ([["242", 1, 4]], "TC", "KH", "242-TC-12001", []))
         self.assertEqual(r["warnings"], ["Mã hoa mới: 242 (chưa có màu)"])
         r = self.parse("V3 x5 + A33 x10 - tt - bt - 1.5tr - chị lan")
         self.assertEqual((r["flowers"], r["style"], r["pot_type"], r["pot_price"], r["maker"], r["errors"]),
@@ -122,14 +122,14 @@ class WriteApi(Base):
 
     def test_dry_run_creates_nothing(self):
         r = self.post(dry_run="1")
-        self.assertEqual((r.status_code, r.json()["code"]), (200, "V3-9-LL-01"))
+        self.assertEqual((r.status_code, r.json()["code"]), (200, "V3-LL-9001"))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM product").fetchone()[0], 0)
 
     def test_create_log_photos_and_duplicate(self):
         r = self.post(files=[("a.jpg", jpeg(), "image/jpeg")], text="V3 x3 - ll - khanh - có thiệp")
         self.assertEqual(r.status_code, 201, r.text)
         j = r.json()
-        self.assertEqual((j["code"], j["photos"]), ("V3-9-LL-01", ["V3-9-LL-01_1"]))
+        self.assertEqual((j["code"], j["photos"]), ("V3-LL-9001", ["V3-LL-9001_1"]))
         self.assertEqual(self.conn.execute("SELECT maker FROM product WHERE id = ?", (j["id"],)).fetchone()[0], "KH")
         self.assertEqual(self.conn.execute("SELECT shareable FROM photo").fetchone()[0], 0)          # "thiệp" = internal photo
         log = self.conn.execute("SELECT action, ip FROM change_log WHERE product_id = ?", (j["id"],)).fetchone()

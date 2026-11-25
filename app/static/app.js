@@ -131,3 +131,27 @@
     say('Trình duyệt này chưa hỗ trợ gửi trực tiếp (cần HTTPS). Nhấn giữ ảnh để lưu, hoặc bấm "Tải về".');
   });
 })();
+
+// Theme button in the footer: Tự động (follow the system) -> Sáng -> Tối. The choice is kept in this browser only.
+(() => {
+  const btn = document.getElementById('themebtn');
+  if (!btn) return;
+  const NAMES = { auto: 'Tự động', light: 'Sáng', dark: 'Tối' }, ORDER = ['auto', 'light', 'dark'];
+  let cur = 'auto';
+  try { cur = localStorage.getItem('theme') || 'auto'; } catch {}
+  if (!NAMES[cur]) cur = 'auto';
+  const show = () => { btn.textContent = 'Giao diện: ' + NAMES[cur]; };
+  show();
+  btn.addEventListener('click', () => {
+    cur = ORDER[(ORDER.indexOf(cur) + 1) % ORDER.length];
+    if (cur === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = cur;
+    try { cur === 'auto' ? localStorage.removeItem('theme') : localStorage.setItem('theme', cur); } catch {}
+    show();
+  });
+})();
+
+// Search box: focus it on a computer so staff can type at once; on a phone it would pop the keyboard over the results.
+(() => {
+  const q = document.querySelector('#search [name=q]');
+  if (q && matchMedia('(pointer: fine)').matches) q.focus();
+})();

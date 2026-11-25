@@ -63,10 +63,10 @@ class AddScreen(unittest.TestCase):
     def test_preview_does_not_consume_the_counter(self):
         q = {"style": "LL", "flower_code": ["v3"], "flower_spikes": ["1"], "flower_plants": ["3"]}
         for _ in range(2):
-            self.assertEqual(self.client.get("/them/ma", params=q).json(), {"code": "V3-9-LL-01"})
+            self.assertEqual(self.client.get("/them/ma", params=q).json(), {"code": "V3-LL-9001"})
         self.assertEqual(self.count("group_counter"), 0)
         self.post()
-        self.assertEqual(self.client.get("/them/ma", params=q).json(), {"code": "V3-9-LL-02"})
+        self.assertEqual(self.client.get("/them/ma", params=q).json(), {"code": "V3-LL-9002"})
         self.assertIn("error", self.client.get("/them/ma", params={**q, "style": ""}).json())
         self.assertIn("error", self.client.get("/them/ma", params={**q, "flower_plants": ["0"]}).json())
 
@@ -76,22 +76,22 @@ class AddScreen(unittest.TestCase):
         self.assertEqual(r.status_code, 303)
         row = self.conn.execute("SELECT id, code, style, pot_type, pot_price, note FROM product").fetchone()
         self.assertEqual(r.headers["location"], f"/p/{row['id']}?moi=1")
-        self.assertEqual(tuple(row)[1:], ("V3-9-LL-01", "LL", "GS", 1500000, "chậu sóng"))
+        self.assertEqual(tuple(row)[1:], ("V3-LL-9001", "LL", "GS", 1500000, "chậu sóng"))
         photos = {p["photo_code"]: p for p in self.conn.execute("SELECT * FROM photo")}
-        self.assertEqual(set(photos), {"V3-9-LL-01_1", "V3-9-LL-01_2"})
-        self.assertEqual(photos["V3-9-LL-01_1"]["old_filename"], "b.jpg")      # chosen main photo became _1
-        self.assertIsNone(photos["V3-9-LL-01_1"]["shareable"])                  # collection default
-        self.assertEqual((photos["V3-9-LL-01_2"]["shareable"], photos["V3-9-LL-01_2"]["postable"]), (0, 0))
+        self.assertEqual(set(photos), {"V3-LL-9001_1", "V3-LL-9001_2"})
+        self.assertEqual(photos["V3-LL-9001_1"]["old_filename"], "b.jpg")      # chosen main photo became _1
+        self.assertIsNone(photos["V3-LL-9001_1"]["shareable"])                  # collection default
+        self.assertEqual((photos["V3-LL-9001_2"]["shareable"], photos["V3-LL-9001_2"]["postable"]), (0, 0))
         for p in photos.values():
             self.assertTrue((self.photos / p["stamped_path"]).is_file())
         page = self.client.get(f"/p/{row['id']}?moi=1").text                          # staff view hides the internal one
-        self.assertIn("/img/V3-9-LL-01_1", page)
-        self.assertNotIn("/img/V3-9-LL-01_2", page)
+        self.assertIn("/img/V3-LL-9001_1", page)
+        self.assertNotIn("/img/V3-LL-9001_2", page)
 
     def test_save_without_photos_and_merged_flower_lines(self):
         r = self.post(flower_code=["v3", "V3", "a33"], flower_spikes=["1", "1", "2"], flower_plants=["2", "3", "4"])
         self.assertEqual(r.status_code, 303)
-        self.assertEqual(self.conn.execute("SELECT code FROM product").fetchone()[0], "MIX-39-LL-01")   # (5 + 8) * 3
+        self.assertEqual(self.conn.execute("SELECT code FROM product").fetchone()[0], "MIX-LL-39001")   # (5 + 8) * 3
         self.assertEqual([tuple(x) for x in self.conn.execute("SELECT flower_code, spikes, plants FROM product_flower ORDER BY position")],
                          [("V3", 1, 5), ("A33", 2, 4)])
         self.assertEqual(self.count("photo"), 0)
@@ -125,6 +125,30 @@ class AddScreen(unittest.TestCase):
         self.assertNotIn("Đã lưu", self.client.get(f"/p/{pid}").text)
         page = self.client.get(f"/them?from={pid}&same=1").text
         self.assertNotRegex(page, r'name="hide_old"[^>]*checked')
+
+    def test_three_prices_on_detail_and_table(self):
+        self.post()
+        pid = self.conn.execute("SELECT id FROM product").fetchone()[0]
+        self.conn.execute("UPDATE category SET price = 100000 WHERE kind = 'style' AND code = 'LL'")
+        self.conn.commit()
+        page = self.client.get(f"/p/{pid}").text           # 3 plants x 1 spike, pot 1.500.000
+        for label, value in (("Giá hoa tham khảo", "300.000 đ"), ("Giá chậu", "1.500.000 đ"), ("Giá chậu hoa tham khảo", "1.800.000 đ")):
+            self.assertRegex(page, rf"<dt>{label}</dt><dd>{value}</dd>")
+        table = self.client.get("/bang").text
+        self.assertIn("300.000 đ", table)
+        self.assertIn("1.800.000 đ", table)
+
+    def test_theme_button_and_fresh_static(self):
+        self.assertIn('id="themebtn"', self.client.get("/them").text)
+        self.assertIn("<script>try { var t = localStorage", self.client.get("/them").text)       # theme applied before first paint
+        self.assertEqual(self.client.get("/static/app.js").headers["cache-control"], "no-cache")
+
+    def test_edit_page_has_photo_dropbox(self):
+        self.post()
+        pid = self.conn.execute("SELECT id FROM product").fetchone()[0]
+        page = self.client.get(f"/p/{pid}/sua").text
+        for needle in ('id="editform"', 'id="photocam"', 'class="dropbox"', 'data-choice="pot_type"', 'id="savebtn"'):
+            self.assertIn(needle, page)
 
     def test_list_links_to_form(self):
         self.assertIn('href="/them"', self.client.get("/").text)

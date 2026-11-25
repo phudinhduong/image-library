@@ -115,6 +115,8 @@ def search(conn, *, page=1, show_hidden=False, sort="", **filters):
               "hidden": bool(r["hidden"]),
               "price": pricing.money(pricing.compute(formula, pot_price=r["pot_price"], style_price=r["style_price"],
                                                      flowers=flowers[r["id"]])),
+              "flower_price": pricing.money(pricing.compute(formula, pot_price=0, style_price=r["style_price"], flowers=flowers[r["id"]])),
+              "pot_price": pricing.money(r["pot_price"]),
               "name": display_name(r["style_name"], flowers[r["id"]], r["pot_name"])} for r in rows]
     return items, total
 
@@ -134,7 +136,7 @@ TABLE_PAGE = 200
 
 def table(conn, *, sort="-created", page=1, page_size=TABLE_PAGE, **filters):
     """Rows for the internal table /bang: (rows, total products, total plants). page_size=None = every row (CSV).
-    Each row: id, code, flowers [(token, plants, colour)], plants, spikes, style, pot, maker, ref (reference price), pot_price,
+    Each row: id, code, flowers [(token, plants, colour)], plants, spikes, style, pot, maker, ref (flower reference price), ref_total (pot + flowers), pot_price,
     photos, tags, note, created, updated (UTC text), hidden."""
     frm, args = _filtered(**filters)
     total, plants = conn.execute("SELECT COUNT(*), COALESCE(SUM(tot.plants), 0) " + frm, args).fetchone()
@@ -160,7 +162,7 @@ def table(conn, *, sort="-created", page=1, page_size=TABLE_PAGE, **filters):
         rows.append({"id": i, "code": r["code"], "name": x["name"], "plants": x["plants"], "spikes": x["spikes"],
                      "flowers": [(flower_token(c, s), p, x["colors"].get(c, "")) for c, s, p in x["flowers"]],
                      "style": r["style_name"] or "", "pot": r["pot_name"] or "", "maker": r["maker_name"] or "",
-                     "ref": x["ref_price"], "pot_price": r["pot_price"], "photos": len(x["photos"]),
+                     "ref": x["flower_price"], "ref_total": x["ref_price"], "pot_price": r["pot_price"], "photos": len(x["photos"]),
                      "tags": tags[i], "note": r["note"] or "", "created": r["created_at"],
                      "updated": r["updated_at"] or r["created_at"], "hidden": bool(r["hidden"])})
     return rows, total, plants
@@ -188,7 +190,7 @@ def detail(conn, product_id):
     f = facts(conn, [product_id])[product_id]
     text = settings.caption(settings.get(conn, "caption_template"), caption_values(f))
     return {"id": r["id"], "code": r["code"], "name": name, "note": r["note"],
-            "ref_price": pricing.money(f["ref_price"]), "pot_price": pricing.money(r["pot_price"]),
+            "ref_price": pricing.money(f["ref_price"]), "flower_price": pricing.money(f["flower_price"]), "pot_price": pricing.money(r["pot_price"]),
             "maker": r["maker_name"] or "",
             "flowers": [{"token": flower_token(c, s), "spikes": s, "plants": p, "color": f["colors"].get(c, "")} for c, s, p in flowers],
             "plants": sum(p for _, _, p in flowers), "spikes": sum(s * p for _, s, p in flowers),
@@ -284,6 +286,7 @@ def facts(conn, ids):
         out[i] = {"row": r, "flowers": fl, "photos": photos[i], "colors": colors,
                   "name": display_name(r["style_name"], fl, r["pot_name"]),
                   "ref_price": pricing.compute(formula, pot_price=r["pot_price"], style_price=r["style_price"], flowers=fl),
+                  "flower_price": pricing.compute(formula, pot_price=0, style_price=r["style_price"], flowers=fl),   # the formula without the pot
                   "plants": sum(p for _, _, p in fl), "spikes": sum(s * p for _, s, p in fl)}
     return out
 

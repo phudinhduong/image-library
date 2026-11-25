@@ -153,7 +153,7 @@ class LayoutDrawing(unittest.TestCase):
         self.assertNotEqual(ImageChops_diff_box(pill, self.base), ImageChops_diff_box(text, self.base))   # a pill is bigger than bare text
 
     def test_corner_override_and_long_code_shrinks(self):
-        out = layout.render(Image.new("RGB", (300, 600), "black"), "MIX-45-TT-01-EXTRA-LONG", lay(), None, corner="top_left")
+        out = layout.render(Image.new("RGB", (300, 600), "black"), "MIX-TT-45001-EXTRA-LONG", lay(), None, corner="top_left")
         l, t, r, b = white_bbox(out)
         self.assertLess(t, 60)
         self.assertLessEqual(r, 300)                                             # still fits the narrow photo

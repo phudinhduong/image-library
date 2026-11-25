@@ -141,6 +141,33 @@
     showCode();
   }
 
+  // --- Edit page: same small helpers as the add page (button groups, leave warning, no double save, Enter never submits).
+  const eform = $('#editform');
+  if (eform) {
+    eform.addEventListener('click', e => {
+      const b = e.target.closest('[data-choice] button');
+      if (!b) return;
+      const g = b.closest('[data-choice]'), inp = eform.elements[g.dataset.choice];
+      inp.value = inp.value === b.dataset.v && g.hasAttribute('data-optional') ? '' : b.dataset.v;
+      g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === inp.value)));
+      eform.dispatchEvent(new Event('change'));
+    });
+    eform.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox]):not([type=radio])')) e.preventDefault();
+    });
+    let dirty = false, saving = false;
+    eform.addEventListener('input', () => { dirty = true; });
+    eform.addEventListener('change', () => { dirty = true; });
+    window.addEventListener('beforeunload', e => { if (dirty && !saving) { e.preventDefault(); e.returnValue = ''; } });
+    eform.addEventListener('submit', () => {
+      saving = true;
+      const btn = $('#savebtn'), files = $('#photos').files;
+      btn.disabled = true;
+      btn.textContent = files.length ? `Đang lưu… (tải ${files.length} ảnh)` : 'Đang lưu…';
+    });
+    window.addEventListener('pageshow', e => { if (e.persisted) { saving = false; $('#savebtn').disabled = false; $('#savebtn').textContent = 'Lưu thay đổi'; } });
+  }
+
   // --- "Tạo mã" has two ways in: one typed line ("Gõ 1 dòng") or the boxes ("Điền từng ô"). The line is read by the
   // server as you type and written into the boxes, so switching shows exactly what was understood and lets you fix it.
   let setInternal = () => {};                                 // set below once the photo picker exists
@@ -309,7 +336,7 @@
     items = items.concat(added);
     render();
     added.forEach(check);
-    form?.dispatchEvent(new Event('change'));               // counts as an edit (leave-page warning)
+    input.form?.dispatchEvent(new Event('change'));         // counts as an edit (leave-page warning)
   };
   // Three ways in: the file picker (several at once), the camera button (one shot at a time), or dragging files onto the box.
   input.addEventListener('change', () => take(input.files));
@@ -325,6 +352,10 @@
     e.preventDefault(); depth = 0; zone.classList.remove('dragging');
     take(e.dataTransfer.files);
   });
-  // A file dropped beside the box would make the browser open it and leave the page: ignore drops elsewhere.
-  for (const t of ['dragover', 'drop']) window.addEventListener(t, e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  // A file dropped beside the box would make the browser open it and leave the page: take it as a photo instead.
+  window.addEventListener('drop', e => {
+    if (!e.dataTransfer?.types.includes('Files') || zone.contains(e.target)) return;
+    e.preventDefault(); depth = 0; zone.classList.remove('dragging');
+    take(e.dataTransfer.files);
+  });
 })();

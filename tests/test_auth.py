@@ -177,7 +177,7 @@ class Formula(Base):
             self.assertIn("1.400.000 đ", self.client.get(page).text, page)          # 500.000 + 150.000 * 6 spikes
         self.assertIn("500.000", self.client.get("/bang").text)                     # the pot-price column
         other, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_price=500000)       # style LL has no price: "—"
-        self.assertIn("Giá tham khảo: —", self.client.get(f"/p/{other}").text)
+        self.assertIn("<dt>Giá chậu hoa tham khảo</dt><dd>—</dd>", self.client.get(f"/p/{other}").text)
         from app import search
         self.assertNotIn("1.400.000", search.detail(self.conn, pid)["text"])         # not in the customer description
         csv = self.client.get("/xuat-csv").text

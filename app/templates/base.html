@@ -8,6 +8,7 @@
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <meta name="theme-color" content="#2f6b4f">
+  <script>try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
@@ -43,6 +44,7 @@
     <span class="chip {{ foot.backup_state }}">{{ foot.backup_text }}</span>
     {% if foot.count is not none %}<span class="muted">{{ foot.count }} mẫu</span>{% endif %}
     <span class="spacer"></span>
+    <button type="button" class="themebtn" id="themebtn" aria-label="Giao diện sáng, tối hoặc theo hệ thống">Giao diện: Tự động</button>
     <a href="/huong-dan">Hướng dẫn</a>
     {% if is_admin %}<a href="/cau-hinh-anh">Logo</a>
     <a href="/cau-hinh-api">API</a>
@@ -54,6 +56,7 @@
   <button type="button" class="ghostbtn" data-unpick-all>Bỏ chọn</button>
   <a id="picksend" class="btn" href="/gui-loat">Gửi loạt</a>
 </div>
+<script>for (const t of ['dragover', 'drop']) addEventListener(t, e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });</script>
 <script src="/static/app.js" defer></script>
 {% block scripts %}{% endblock %}
 </body>

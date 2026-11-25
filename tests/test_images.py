@@ -71,11 +71,11 @@ class Store(unittest.TestCase):
     def test_add_photos(self):
         c1 = images.add_photo(self.conn, self.pid, self.src, self.root)
         c2 = images.add_photo(self.conn, self.pid, self.src, self.root)
-        self.assertEqual((c1, c2), ("V3-45-TC-01_1", "V3-45-TC-01_2"))
+        self.assertEqual((c1, c2), ("V3-TC-45001_1", "V3-TC-45001_2"))
         row = self.conn.execute("SELECT * FROM photo WHERE photo_code = ?", (c1,)).fetchone()
         for rel in (row["original_path"], row["stamped_path"], row["thumb_path"]):
             self.assertTrue((self.root / rel).is_file(), rel)
-        self.assertEqual(row["original_path"], "goc/V3-45-TC-01_1.jpg")
+        self.assertEqual(row["original_path"], "goc/V3-TC-45001_1.jpg")
         self.assertEqual((self.root / row["original_path"]).read_bytes(), self.src.read_bytes())   # untouched copy
         self.assertEqual(row["old_filename"], "zalo_123.jpg")
         self.assertEqual((row["width_px"], row["height_px"]), (1600, 1067))
@@ -98,7 +98,7 @@ class Store(unittest.TestCase):
         images.add_photo(self.conn, self.pid, solid, self.root)                       # stamped
         self.conn.execute("UPDATE collection SET stamp_enabled = 0 WHERE code = 'lan'")
         images.add_photo(self.conn, self.pid, solid, self.root)                       # rule off: plain resized copy
-        with Image.open(self.root / "co_ma/V3-45-TC-01_1.jpg") as a, Image.open(self.root / "co_ma/V3-45-TC-01_2.jpg") as b:
+        with Image.open(self.root / "co_ma/V3-TC-45001_1.jpg") as a, Image.open(self.root / "co_ma/V3-TC-45001_2.jpg") as b:
             self.assertIsNotNone(white_bbox(a))
             self.assertIsNone(white_bbox(b))
 

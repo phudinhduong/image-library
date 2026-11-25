@@ -73,6 +73,7 @@
           {%- elif key == 'pot' %}{{ r.pot }}
           {%- elif key == 'maker' %}{{ r.maker }}
           {%- elif key == 'ref' %}{{ money(r.ref) }}
+          {%- elif key == 'ref_total' %}{{ money(r.ref_total) }}
           {%- elif key == 'pot_price' %}{{ ('{:,}'.format(r.pot_price)).replace(',', '.') if r.pot_price is not none else '' }}
           {%- elif key == 'photos' %}{% if r.photos %}{{ r.photos }}{% else %}<span class="bad">0</span>{% endif %}
           {%- elif key == 'tags' %}{{ r.tags | join(', ') }}

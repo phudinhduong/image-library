@@ -160,10 +160,10 @@ class Restore(unittest.TestCase):
             c.close()
 
     def test_restore_brings_back_the_backup_and_keeps_the_current_file(self):
-        self.assertEqual(self.codes(self.path), ["V3-9-TC-01", "A33-15-TC-01"])
+        self.assertEqual(self.codes(self.path), ["V3-TC-9001", "A33-TC-15001"])
         kept = db.restore(self.backup, self.path)
-        self.assertEqual(self.codes(self.path), ["V3-9-TC-01"])
-        self.assertEqual(self.codes(kept), ["V3-9-TC-01", "A33-15-TC-01"])          # nothing is lost
+        self.assertEqual(self.codes(self.path), ["V3-TC-9001"])
+        self.assertEqual(self.codes(kept), ["V3-TC-9001", "A33-TC-15001"])          # nothing is lost
         self.assertEqual(db.newest_backup(self.path), self.backup)
         c = sqlite3.connect(self.path)
         self.addCleanup(c.close)
@@ -176,14 +176,14 @@ class Restore(unittest.TestCase):
         srv.listen()
         with self.assertRaises(RuntimeError):
             db.restore(self.backup, self.path, server_port=srv.getsockname()[1])
-        self.assertEqual(self.codes(self.path), ["V3-9-TC-01", "A33-15-TC-01"])    # untouched
+        self.assertEqual(self.codes(self.path), ["V3-TC-9001", "A33-TC-15001"])    # untouched
 
     def test_refuses_a_damaged_backup_and_leaves_the_database_alone(self):
         bad = Path(self.tmp.name) / "bad.db"
         bad.write_bytes(b"this is not a database" * 100)
         with self.assertRaises((RuntimeError, sqlite3.DatabaseError)):
             db.restore(bad, self.path)
-        self.assertEqual(self.codes(self.path), ["V3-9-TC-01", "A33-15-TC-01"])
+        self.assertEqual(self.codes(self.path), ["V3-TC-9001", "A33-TC-15001"])
 
 
 if __name__ == "__main__":

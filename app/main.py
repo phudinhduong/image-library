@@ -23,7 +23,7 @@ HERE = Path(__file__).parent
 # /bang columns: (key, title, sortable, shown at first)
 TABLE_COLS = [("code", "Mã", True, True), ("flower", "Hoa", True, True), ("color", "Màu", True, True), ("plants", "Số cây", True, True),
               ("spikes", "Số vòi", True, False), ("style", "Kiểu trồng", True, True), ("pot", "Loại chậu", True, True),
-              ("maker", "Thợ làm", True, True), ("ref", "Giá tham khảo (theo cành)", False, True), ("pot_price", "Giá chậu", True, True),
+              ("maker", "Thợ làm", True, True), ("ref", "Giá hoa tham khảo", False, True), ("pot_price", "Giá chậu", True, True), ("ref_total", "Giá chậu hoa tham khảo", False, True),
               ("photos", "Số ảnh", True, True), ("tags", "Thẻ", False, False), ("note", "Ghi chú", False, True),
               ("created", "Ngày tạo", True, True), ("updated", "Ngày sửa", True, False), ("hidden", "Trạng thái", True, False)]
 
@@ -119,7 +119,13 @@ def create_app(db_path=None, photos_root=None):
         """A number in the address or form too big for the database (e.g. /p/99999999999999999999): not found, not a 500."""
         return PlainTextResponse("Giá trị quá lớn.", status_code=404 if request.method == "GET" else 422)
 
-    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    class FreshStatic(StaticFiles):                          # revalidate every time (ETag -> 304): an upgrade must not leave old JS/CSS in a phone's cache
+        async def get_response(self, path, scope):
+            r = await super().get_response(path, scope)
+            r.headers["Cache-Control"] = "no-cache"
+            return r
+
+    app.mount("/static", FreshStatic(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals["footer"] = lambda: system.footer(db_path)
     templates.env.globals["LOG_LABELS"] = {"pot_type": "Loại chậu", "pot_price": "Giá chậu", "retail": "Giá lẻ (cũ)", "wholesale": "Giá sỉ (cũ)", "note": "Ghi chú",
@@ -247,7 +253,7 @@ def create_app(db_path=None, photos_root=None):
             rr = f["row"]
             rows.append({"code": rr["code"], "style": rr["style_name"] or "", "pot_price": rr["pot_price"],
                          "style_price": rr["style_price"], "plants": f["plants"], "spikes": f["spikes"],
-                         "result": pricing.compute(formula, pot_price=rr["pot_price"], style_price=rr["style_price"], flowers=f["flowers"])})
+                         "result": f["ref_price"], "flower": f["flower_price"]})
         return templates.TemplateResponse(request, "formula.html", {
             "formula": formula, "error": error, "saved": saved, "rows": rows, "vars": pricing.VARS, "money": pricing.money,
             "styles": [dict(x) for x in conn.execute("SELECT code, name, price FROM category WHERE kind = 'style' AND active = 1 ORDER BY sort_order")]},

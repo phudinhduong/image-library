@@ -47,7 +47,7 @@ class Lookup(unittest.TestCase):
             text = self.client.get("/", params=params).text
             return [c for c in (self.code_a, self.code_b) if c in text]
 
-        self.assertEqual(codes(q="v3-9"), [self.code_a])             # partial code
+        self.assertEqual(codes(q="v3-ll-9"), [self.code_a])             # partial code
         self.assertEqual(codes(q="a33"), [self.code_b])              # any flower line
         self.assertEqual(codes(q="leo lũa"), [self.code_a])          # style name
         self.assertEqual(codes(style="TC"), [self.code_b])
@@ -62,10 +62,10 @@ class Lookup(unittest.TestCase):
         r = self.client.get(f"/p/{self.a}")
         self.assertEqual(r.status_code, 200)
         self.assertIn("Lan leo lũa – V3 ×3 – chậu Gốm sứ khác", r.text)
-        self.assertIn("Giá chậu: 1.500.000 đ", r.text)
+        self.assertIn("<dt>Giá chậu</dt><dd>1.500.000 đ</dd>", r.text)
         self.assertIn(f"/img/{self.code_a}_1", r.text)
         self.assertNotIn(f"/img/{self.code_a}_2", r.text)           # internal-only photo not listed
-        self.assertIn("Giá tham khảo: —", self.client.get(f"/p/{self.b}").text)   # no pot price, no style price
+        self.assertIn("<dt>Giá chậu hoa tham khảo</dt><dd>—</dd>", self.client.get(f"/p/{self.b}").text)   # no pot price, no style price
         self.assertEqual(self.client.get(f"/p/{self.c}").status_code, 404)   # hidden
         self.assertEqual(self.client.get("/p/9999").status_code, 404)
 

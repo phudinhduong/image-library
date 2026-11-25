@@ -34,12 +34,12 @@ SCOPE_NAMES = [s[0] for s in SCOPES]
 ENDPOINTS = [
     ("/api/v1/ping", "", "Kiểm tra khóa, trả về tên khóa và các quyền", ""),
     ("/api/v1/products", "products", "Tìm mẫu. Tham số: q, style, flower, pot, page (48 mẫu mỗi trang)", "?q=V3"),
-    ("/api/v1/products/{mã hoặc id}", "products", "Một mẫu theo mã (V3-9-LL-01) hoặc id", ""),
+    ("/api/v1/products/{mã hoặc id}", "products", "Một mẫu theo mã (V3-LL-9001) hoặc id", ""),
     ("/api/v1/photos/{mã ảnh}", "photos", "File ảnh có mã (JPG). Thêm ?size=thumb để lấy ảnh nhỏ", ""),
     ("/api/v1/catalog", "catalog", "Danh sách kiểu trồng, loại chậu, mã hoa", ""),
-    ("/api/v1/batch", "batch", "Nhiều mẫu một lần: codes=mã1,mã2 ; photos=main (ảnh chính) hoặc all", "?codes=V3-9-LL-01&photos=main"),
+    ("/api/v1/batch", "batch", "Nhiều mẫu một lần: codes=mã1,mã2 ; photos=main (ảnh chính) hoặc all", "?codes=V3-LL-9001&photos=main"),
     ("/api/v1/nhap-nhanh", "write", "POST (multipart): text, message_id, sender, photos, dry_run=1 chỉ đọc và xem trước. 201 = đã tạo, 200 = đọc xong hoặc tin này đã tạo rồi, 422 = lỗi (errors)", ""),
-    ("/api/v1/batch.zip", "batch", "Như trên nhưng trả về file ZIP (ảnh và mo-ta.txt)", "?codes=V3-9-LL-01"),
+    ("/api/v1/batch.zip", "batch", "Như trên nhưng trả về file ZIP (ảnh và mo-ta.txt)", "?codes=V3-LL-9001"),
 ]
 
 

@@ -60,7 +60,7 @@ class Table(unittest.TestCase):
 
     def test_table_columns_and_staff_view(self):
         page = self.client.get("/bang").text                                                         # admin
-        self.assertIn("Giá tham khảo (theo cành)", page)
+        self.assertIn("Giá chậu hoa tham khảo", page)
         self.assertIn("Giá chậu", page)
         self.assertNotIn("Giá lẻ", page)
         self.assertNotIn("Tổng giá", page)

@@ -12,7 +12,7 @@ DEFAULTS = {"caption_template": "{name}\nMã: {code}", "layout": "", "layout_app
 
 # placeholder -> what it is (listed on the settings page)
 FIELDS = {
-    "code": "Mã sản phẩm, ví dụ V3-9-LL-01",
+    "code": "Mã sản phẩm, ví dụ V3-LL-9001",
     "name": "Tên hiển thị, ví dụ Lan leo lũa – V3 ×3 – chậu Gốm sứ khác",
     "flowers": "Danh sách hoa, ví dụ V3 ×5, A33-2v ×4",
     "plants": "Tổng số cây",

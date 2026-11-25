@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block body %}
+{% if request.query_params.get('deleted') %}<p class="okmsg" role="status">Đã xóa mẫu {{ request.query_params.get('deleted') }}. Ảnh nằm trong thùng rác 30 ngày.</p>{% endif %}
 <header class="top">
   <form id="search" method="get" action="/" autocomplete="off">
     <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, mã hoa hoặc kiểu: V3, LL, leo lũa…" aria-label="Tìm kiếm">
@@ -57,6 +58,7 @@
     <ul class="grid">
       {% for it in items %}
       <li class="cardwrap">
+        {% if it.photo %}<button type="button" class="zoombtn" data-zoom="/img/{{ it.photo }}" data-caption="{{ it.code }}" aria-label="Phóng to ảnh {{ it.code }}">⤢</button>{% endif %}
         {% if not it.hidden %}<label class="pick" title="Chọn để gửi loạt"><input type="checkbox" data-pick="{{ it.id }}" aria-label="Chọn {{ it.code }} để gửi loạt"></label>{% endif %}
         <a class="card{% if it.hidden %} is-hidden{% endif %}" href="/p/{{ it.id }}{% if it.hidden %}/sua{% endif %}">
           {% if it.photo %}

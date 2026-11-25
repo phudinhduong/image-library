@@ -1,0 +1,99 @@
+<section class="panel" id="editor" data-layout='{{ layout|tojson }}' data-default='{{ layout_default|tojson }}'
+         data-has-logo="{{ 1 if has_logo else 0 }}" data-logo-url="/cau-hinh-anh/logo.png?v={{ logo_version }}"
+         data-save-url="{{ save_url }}" data-preview-url="{{ preview_url }}" data-sample-url="{{ sample_url }}"
+         {% if per_photo %}data-per-photo="1" data-aspect="{{ aspect }}"{% endif %}>
+  <h2>{{ editor_title }}</h2>
+  <p class="hint">{{ editor_hint }}</p>
+  <div class="presets" role="group" aria-label="Kiểu có sẵn">
+    <span class="lbl">Kiểu có sẵn:</span>
+    <button type="button" class="ghostbtn smallbtn" data-preset="default">Kiểu 5 (mặc định)</button>
+    <button type="button" class="ghostbtn smallbtn" data-preset="center">Logo và mã giữa ảnh</button>
+    <button type="button" class="ghostbtn smallbtn" data-preset="left">Logo và mã bên trái</button>
+    <button type="button" class="ghostbtn smallbtn" data-preset="codeonly">Chỉ ghi mã</button>
+  </div>
+  {% if not per_photo %}
+  <div class="seg" role="group" aria-label="Dáng ảnh mẫu" id="shapes">
+    <button type="button" data-shape="doc" aria-pressed="true">Ảnh dọc</button>
+    <button type="button" data-shape="vuong" aria-pressed="false">Ảnh vuông</button>
+    <button type="button" data-shape="ngang" aria-pressed="false">Ảnh ngang</button>
+  </div>
+  {% endif %}
+  <div class="editor3">
+    <div class="stagecol">
+      <h3>1. Kéo để đặt chỗ</h3>
+      <div class="stage" id="stage">
+        <img id="sample" src="{{ sample_url }}" alt="Ảnh mẫu" draggable="false">
+        <div class="blk" id="blk-logo" tabindex="0" role="group" aria-label="Khối logo: kéo hoặc dùng phím mũi tên" {% if not has_logo %}hidden{% endif %}>
+          <img id="logoimg" alt="" draggable="false">
+          <span class="grip" data-grip aria-hidden="true"></span>
+        </div>
+        <div class="blk codeblk" id="blk-code" tabindex="0" role="group" aria-label="Khối mã: kéo hoặc dùng phím mũi tên">
+          <span id="codetext">{{ sample_code }}</span>
+          <span class="grip" data-grip aria-hidden="true"></span>
+        </div>
+      </div>
+      <p class="hint">Kéo <strong>logo</strong> hoặc <strong>mã</strong>. Núm vàng ở góc dưới phải để to hay nhỏ. Bấm vào khối rồi dùng phím mũi tên để nhích từng chút.</p>
+    </div>
+    <div class="realcol">
+      <h3>2. Bản thật</h3>
+      <img id="real" class="pvimg" alt="Bản thật" src="{{ preview_url }}">
+      <p class="hint">Đúng như ảnh gửi khách, tự cập nhật khi bạn kéo.</p>
+    </div>
+    <div class="ctlcol">
+      <h3>3. Chỉnh chi tiết</h3>
+      <div class="controls">
+        <fieldset class="group">
+          <legend>Logo</legend>
+          {% if not has_logo %}<p class="hint warnline">Tải logo lên ở bước 1 trước.</p>{% endif %}
+          <label class="check"><input type="checkbox" data-bind="logo.on" {% if not has_logo %}disabled{% endif %}> Ghép logo lên ảnh</label>
+          <label><span>Kiểu màu</span>
+            <select data-bind="logo.mode" {% if not has_logo %}disabled{% endif %}>
+              <option value="white">Logo trắng (hợp ảnh nền tối)</option>
+              <option value="color">Logo màu gốc</option>
+            </select></label>
+          <label><span>Cỡ logo: <b data-show="logo.w">30</b>% chiều rộng ảnh</span>
+            <input type="range" min="5" max="60" step="0.5" data-bind="logo.w" {% if not has_logo %}disabled{% endif %}></label>
+          <label><span>Độ đậm: <b data-show="logo.opacity">100</b>%</span>
+            <input type="range" min="10" max="100" data-bind="logo.opacity" {% if not has_logo %}disabled{% endif %}></label>
+          <button type="button" class="ghostbtn" data-act="logo-center">Căn logo giữa ngang</button>
+          <p class="hint warnline">Ảnh studio đã có logo sẵn thì bỏ tick "Ghép logo" kẻo bị hai logo; ảnh chụp bằng điện thoại thì để tick.</p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Mã sản phẩm</legend>
+          <label class="check"><input type="checkbox" data-bind="code.on"> Ghi mã lên ảnh</label>
+          <label><span>Kiểu mã</span>
+            <select data-bind="code.style">
+              <option value="text">Chữ có đường kẻ vàng (kiểu 5)</option>
+              <option value="pill">Viên thuốc</option>
+              <option value="tag">Tem viền</option>
+            </select></label>
+          <label><span>Cỡ chữ: <b data-show="code.size">5</b>% chiều rộng ảnh</span>
+            <input type="range" min="2" max="12" step="0.1" data-bind="code.size"></label>
+          <div class="three">
+            <label><span>Màu chữ</span><input type="color" data-bind="code.color"></label>
+            <label><span>Màu nền</span><input type="color" data-bind="code.fill"></label>
+            <label><span>Màu viền, kẻ</span><input type="color" data-bind="code.accent"></label>
+          </div>
+          <label class="check" id="rulerow"><input type="checkbox" data-bind="code.rule"> Có đường kẻ phía trên chữ</label>
+          <div class="btnrow">
+            <button type="button" class="ghostbtn" data-act="code-under-logo">Căn mã thẳng hàng với logo</button>
+            <button type="button" class="ghostbtn" data-act="code-center">Căn mã giữa ngang</button>
+          </div>
+        </fieldset>
+      </div>
+    </div>
+  </div>
+  <div class="savebar2">
+    <span id="editmsg" role="status">Chưa đổi gì.</span>
+    <span class="spacer"></span>
+    {% if per_photo %}
+    <button type="button" class="ghostbtn" id="resetown" {% if not own %}disabled{% endif %}>Về bố cục chung của cửa hàng</button>
+    <a class="btn ghost" href="{{ back_url }}">Quay lại</a>
+    <button type="button" class="primary" id="save">Lưu cho ảnh này</button>
+    {% else %}
+    <button type="button" class="ghostbtn" id="reset">Về kiểu 5 mặc định</button>
+    <button type="button" class="primary" id="save">Lưu bố cục</button>
+    {% endif %}
+  </div>
+</section>

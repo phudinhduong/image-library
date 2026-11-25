@@ -9,7 +9,7 @@
   {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 
   <section class="panel">
-    <h2>1. Logo</h2>
+    <h2>Bước 1. Logo cửa hàng</h2>
     {% if has_logo %}
     <div class="logoshow"><img src="/cau-hinh-anh/logo.png?v={{ logo_version }}" alt="Logo hiện tại"></div>
     <p class="hint">Kích thước {{ logo_size[0] }}×{{ logo_size[1] }} điểm ảnh (đã tự cắt phần trống quanh logo).</p>
@@ -27,85 +27,11 @@
     {% endif %}
   </section>
 
-  <section class="panel" id="editor" data-layout='{{ layout|tojson }}' data-default='{{ layout_default|tojson }}'
-           data-has-logo="{{ 1 if has_logo else 0 }}" data-logo-url="/cau-hinh-anh/logo.png?v={{ logo_version }}">
-    <h2>2. Bố cục: kéo để đặt chỗ</h2>
-    <p class="hint">Kéo <strong>logo</strong> hoặc <strong>mã</strong> trên ảnh mẫu để đặt chỗ. Kéo núm vàng ở góc dưới phải để to hay nhỏ. Bấm vào khối rồi dùng phím mũi tên để nhích từng chút (giữ Shift nhích xa hơn). Khung kéo thả chỉ là bản phác, <strong>bản thật</strong> hiện ngay bên dưới.</p>
-    <div class="seg" role="group" aria-label="Dáng ảnh mẫu" id="shapes">
-      <button type="button" data-shape="doc" aria-pressed="true">Ảnh dọc</button>
-      <button type="button" data-shape="vuong" aria-pressed="false">Ảnh vuông</button>
-      <button type="button" data-shape="ngang" aria-pressed="false">Ảnh ngang</button>
-    </div>
-    <div class="editor">
-      <div class="stagecol">
-        <div class="stage" id="stage">
-          <img id="sample" src="/cau-hinh-anh/mau.jpg?shape=doc" alt="Ảnh mẫu" draggable="false">
-          <div class="blk" id="blk-logo" tabindex="0" role="group" aria-label="Khối logo: kéo hoặc dùng phím mũi tên" {% if not has_logo %}hidden{% endif %}>
-            <img id="logoimg" alt="" draggable="false">
-            <span class="grip" data-grip aria-hidden="true"></span>
-          </div>
-          <div class="blk codeblk" id="blk-code" tabindex="0" role="group" aria-label="Khối mã: kéo hoặc dùng phím mũi tên">
-            <span id="codetext">V3-LL-9001</span>
-            <span class="grip" data-grip aria-hidden="true"></span>
-          </div>
-        </div>
-        <p class="hint" id="editmsg" role="status">Chưa đổi gì.</p>
-      </div>
-
-      <div class="controls">
-        <fieldset class="group">
-          <legend>Logo</legend>
-          {% if not has_logo %}<p class="hint warnline">Tải logo lên ở bước 1 trước.</p>{% endif %}
-          <label class="check"><input type="checkbox" data-bind="logo.on" {% if not has_logo %}disabled{% endif %}> Ghép logo lên ảnh</label>
-          <label><span>Kiểu màu</span>
-            <select data-bind="logo.mode" {% if not has_logo %}disabled{% endif %}>
-              <option value="white">Logo trắng (hợp ảnh nền tối)</option>
-              <option value="color">Logo màu gốc</option>
-            </select></label>
-          <label><span>Cỡ logo: <b data-show="logo.w">30</b>% chiều rộng ảnh</span>
-            <input type="range" min="5" max="60" step="0.5" data-bind="logo.w" {% if not has_logo %}disabled{% endif %}></label>
-          <label><span>Độ đậm: <b data-show="logo.opacity">100</b>%</span>
-            <input type="range" min="10" max="100" data-bind="logo.opacity" {% if not has_logo %}disabled{% endif %}></label>
-          <button type="button" class="ghostbtn" data-act="logo-center">Căn logo giữa ngang</button>
-          <p class="hint warnline">Ảnh studio đã có logo sẵn thì bỏ tick "Ghép logo" kẻo bị hai logo; ảnh chụp bằng điện thoại thì để tick.</p>
-        </fieldset>
-
-        <fieldset class="group">
-          <legend>Mã sản phẩm</legend>
-          <label class="check"><input type="checkbox" data-bind="code.on"> Ghi mã lên ảnh</label>
-          <label><span>Kiểu mã</span>
-            <select data-bind="code.style">
-              <option value="text">Chữ có đường kẻ vàng (kiểu 5)</option>
-              <option value="pill">Viên thuốc</option>
-              <option value="tag">Tem viền</option>
-            </select></label>
-          <label><span>Cỡ chữ: <b data-show="code.size">5</b>% chiều rộng ảnh</span>
-            <input type="range" min="2" max="12" step="0.1" data-bind="code.size"></label>
-          <div class="three">
-            <label><span>Màu chữ</span><input type="color" data-bind="code.color"></label>
-            <label><span>Màu nền</span><input type="color" data-bind="code.fill"></label>
-            <label><span>Màu viền, kẻ</span><input type="color" data-bind="code.accent"></label>
-          </div>
-          <label class="check" id="rulerow"><input type="checkbox" data-bind="code.rule"> Có đường kẻ phía trên chữ</label>
-          <div class="btnrow">
-            <button type="button" class="ghostbtn" data-act="code-under-logo">Căn mã thẳng hàng với logo</button>
-            <button type="button" class="ghostbtn" data-act="code-center">Căn mã giữa ngang</button>
-          </div>
-        </fieldset>
-      </div>
-    </div>
-
-    <h3>Bản thật (đúng như ảnh gửi khách)</h3>
-    <img id="real" class="pvimg" alt="Bản thật" src="/cau-hinh-anh/xem-truoc?shape=doc">
-    <div class="btnrow">
-      <button type="button" class="primary" id="save">Lưu bố cục</button>
-      <button type="button" class="ghostbtn" id="reset">Về kiểu 5 mặc định</button>
-    </div>
-  </section>
+  {% include "_layout_editor.html" %}
 
   <section class="panel">
-    <h2>3. Áp dụng lại cho ảnh đã có</h2>
-    <p class="hint">Lưu bố cục chỉ đổi cho <strong>ảnh thêm sau này</strong>. Bấm nút dưới để vẽ lại <strong>mọi ảnh</strong> từ file gốc theo bố cục hiện tại (ảnh nào đã chọn riêng thì giữ lựa chọn riêng). Khoảng 0,5 giây mỗi ảnh, máy vẫn dùng bình thường trong lúc chạy.</p>
+    <h2>Bước 3. Vẽ lại ảnh đã có</h2>
+    <p class="hint">Sau khi bấm <strong>Lưu bố cục</strong>, mọi ảnh tự được vẽ lại, tiến độ hiện ở đây. Nếu cần chạy lại bằng tay (ví dụ vừa đổi logo), bấm nút dưới: vẽ lại <strong>mọi ảnh</strong> từ file gốc theo bố cục hiện tại (ảnh có bố cục riêng giữ nguyên). Khoảng 0,5 giây mỗi ảnh, máy vẫn dùng bình thường trong lúc chạy.</p>
     <form method="post" action="/cau-hinh-anh/ap-dung" onsubmit="return confirm('Vẽ lại tất cả ảnh có mã? Ảnh gốc không bị đổi.')">
       <button type="submit" class="ghostbtn" id="rerun">Áp dụng lại cho mọi ảnh</button></form>
     <p id="jobstate" class="hint" role="status"></p>

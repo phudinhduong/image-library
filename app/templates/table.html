@@ -68,7 +68,7 @@
         {%- set raw = r.pot_price if key == 'pot_price' else r.note if key == 'note' else none -%}
         <td data-col="{{ key }}" data-label="{{ title }}"{% if not on %} hidden{% endif %}{% if (key == 'note' or (key == 'pot_price' and admin)) and not r.hidden %} class="edit" tabindex="0" data-pid="{{ r.id }}" data-raw="{{ raw if raw is not none else '' }}" title="Enter để sửa"{% endif %}>
           {%- if key == 'code' %}<a href="/p/{{ r.id }}{% if r.hidden %}/sua{% endif %}">{{ r.code }}</a>
-          {%- elif key == 'thumb' %}{% if r.photo %}<img class="rowthumb" src="/img/{{ r.photo }}?size=thumb" alt="{{ r.code }}" loading="lazy">{% endif %}
+          {%- elif key == 'thumb' %}{% if r.photo %}<img class="rowthumb" src="/img/{{ r.photo }}?size=thumb" data-full="/img/{{ r.photo }}" alt="{{ r.code }}" loading="lazy" title="Bấm để xem ảnh lớn">{% endif %}
           {%- elif key == 'flower' %}{% for t, p, c in r.flowers %}{{ t }} ×{{ p }}{% if c %} ({{ c }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
           {%- elif key == 'color' %}{% set cs = [] %}{% for t, p, c in r.flowers %}{% if c and c not in cs %}{% set _ = cs.append(c) %}{% endif %}{% endfor %}{{ cs | join(', ') }}
           {%- elif key == 'plants' %}{{ r.plants }}

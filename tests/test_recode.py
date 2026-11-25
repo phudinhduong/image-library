@@ -65,6 +65,17 @@ class Recode(unittest.TestCase):
         pid2, code2 = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL")
         self.assertNotEqual(code2, self.conn.execute("SELECT code FROM product WHERE id = ?", (self.pid,)).fetchone()[0])
 
+    def test_two_spike_code_loses_its_2v(self):
+        self.make_old("V3-2v-LL-9001")                              # a code made while "2v" was still written
+        self.conn.execute("UPDATE product SET group_key = 'V3-2v-LL-9', seq = 1 WHERE id = ?", (self.pid,))
+        done, problems = recode.convert(self.conn, self.photos)
+        self.assertEqual(problems, [])
+        (old, new), = done
+        self.assertEqual((old, new), ("V3-2v-LL-9001", "V3-LL-9002"))   # 9001 is taken by the product made in setUp
+        self.assertEqual(batch.ids_for_codes(self.conn, "v3-2v-ll-9001"), ([self.pid], []))   # the old code still finds it
+        self.assertEqual(self.client.get(f"/img/{new}_1").status_code, 200)
+        self.assertEqual(recode.convert(self.conn, self.photos), ([], []))
+
 
 if __name__ == "__main__":
     unittest.main()

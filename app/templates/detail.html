@@ -41,6 +41,7 @@
       <button type="button" data-copy="{{ p.text }}">Chép mô tả</button>
       {% if p.photos %}<button type="button" id="share" data-photos="{{ p.photos | join(',') }}">Gửi ảnh</button>{% endif %}
       <a class="btn ghost" href="/p/{{ p.id }}/sua">Sửa</a>
+      {% if admin %}<form method="post" action="/p/{{ p.id }}/an" class="inline" onsubmit="return confirm('Ẩn mẫu {{ p.code }} khỏi tra cứu? Mã vẫn được giữ, hiện lại được bất cứ lúc nào.')"><button type="submit" class="ghostbtn">Ẩn mẫu</button></form>{% endif %}
       <label class="btn ghost pickbtn"><input type="checkbox" data-pick="{{ p.id }}"> Gửi loạt</label>
     </div>
   </div>

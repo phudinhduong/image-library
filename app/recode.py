@@ -1,7 +1,8 @@
 """One-off: give every product that still has an old-style code the new one (see migration 0012).
 
-    old  V3-45-TC-01   V3-2v-18-TC-01   MIX-39-LL-02
-    new  V3-TC-45001   V3-2v-TC-18001   MIX-LL-39002
+    old  V3-45-TC-01   V3-2v-18-TC-01   V3-2v-TC-18001   MIX-39-LL-02
+    new  V3-TC-45001   V3-TC-18001      V3-TC-18002      MIX-LL-39002
+(the spikes are counted in the quantity part, so "2v" is no longer written in the code)
 
 Per product: a new code from the normal counter (so it can never clash), the photo codes and file names follow, the
 stamped pictures are drawn again with the new code, and the old code is kept in `product_alias` so searching or
@@ -15,7 +16,8 @@ from pathlib import Path, PurePosixPath
 
 from app import db, images
 
-OLD = re.compile(r"(?P<head>[A-Z0-9]+(?:-2v)?)-(?P<qty>\d+)-(?P<style>[A-Z0-9]+)-(?P<seq>\d{2,})")
+OLD = re.compile(r"(?P<head>[A-Z0-9]+)(?:-2v)?-(?P<qty>\d+)-(?P<style>[A-Z0-9]+)-(?P<seq>\d{2,})", re.I)
+TWO_V = re.compile(r"(?P<head>[A-Z0-9]+)-2v-(?P<style>[A-Z0-9]+)-(?P<qty>\d+)", re.I)     # matched on group_key (no seq)
 
 
 def _convert_one(conn, root, template, product, m):
@@ -55,8 +57,8 @@ def convert(conn, root):
     root = Path(root)
     lan = conn.execute("SELECT id, code_template FROM collection WHERE code = 'lan'").fetchone()
     done, problems = [], []
-    for p in conn.execute("SELECT id, code FROM product WHERE collection_id = ? ORDER BY id", (lan["id"],)).fetchall():
-        m = OLD.fullmatch(p["code"])
+    for p in conn.execute("SELECT id, code, group_key FROM product WHERE collection_id = ? ORDER BY id", (lan["id"],)).fetchall():
+        m = OLD.fullmatch(p["code"]) or TWO_V.fullmatch(p["group_key"] or "")
         if not m:
             continue
         try:

@@ -112,6 +112,54 @@
     }
   }
 
+  // Photo viewer: a click on a photo (or the ⤢ button on a search card) shows it large. ← → or swipe go to the next photo
+  // on the page, Esc / a click outside closes, a click on the photo switches between "fit the screen" and "full size".
+  const ZOOMABLE = '[data-zoom], img[data-full], figure img, .thumbs img';
+  const lightUrl = el => el.dataset.zoom || el.dataset.full || (el.currentSrc || el.src).replace(/([?&])size=thumb&?/, '$1').replace(/[?&]$/, '');
+  let lb;
+  const lightbox = () => {
+    if (lb) return lb;
+    const mk = (tag, props) => Object.assign(document.createElement(tag), props);
+    lb = { dlg: mk('dialog', { className: 'lightbox', ariaLabel: 'Xem ảnh lớn' }), list: [], at: 0 };
+    lb.img = mk('img', { alt: '' });
+    lb.cap = mk('span', { className: 'lbcap' });
+    lb.prev = mk('button', { type: 'button', className: 'lbnav lbprev', textContent: '‹', ariaLabel: 'Ảnh trước' });
+    lb.next = mk('button', { type: 'button', className: 'lbnav lbnext', textContent: '›', ariaLabel: 'Ảnh sau' });
+    lb.close = mk('button', { type: 'button', className: 'lbclose', textContent: '✕', ariaLabel: 'Đóng' });
+    const stage = mk('div', { className: 'lbstage' });
+    stage.append(lb.img);
+    lb.dlg.append(stage, lb.prev, lb.next, lb.close, lb.cap);
+    document.body.append(lb.dlg);
+    const go = d => { lb.at = (lb.at + d + lb.list.length) % lb.list.length; show(); };
+    lb.prev.onclick = () => go(-1); lb.next.onclick = () => go(1); lb.close.onclick = () => lb.dlg.close();
+    lb.dlg.addEventListener('click', e => { if (e.target === lb.dlg || e.target === stage) lb.dlg.close(); });
+    lb.img.addEventListener('click', () => lb.dlg.classList.toggle('full'));
+    lb.dlg.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); });
+    let x0 = null;
+    lb.dlg.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+    lb.dlg.addEventListener('touchend', e => { if (x0 != null && Math.abs(e.changedTouches[0].clientX - x0) > 60) go(e.changedTouches[0].clientX < x0 ? 1 : -1); x0 = null; });
+    lb.dlg.addEventListener('close', () => { lb.img.removeAttribute('src'); lb.dlg.classList.remove('full'); });
+    return lb;
+  };
+  const show = () => {
+    const el = lb.list[lb.at];
+    lb.dlg.classList.remove('full');
+    lb.img.src = lightUrl(el);
+    lb.img.alt = el.dataset.caption || el.alt || '';
+    lb.cap.textContent = (lb.img.alt ? lb.img.alt + ' · ' : '') + (lb.at + 1) + '/' + lb.list.length;
+    lb.prev.hidden = lb.next.hidden = lb.list.length < 2;
+  };
+  document.addEventListener('click', e => {
+    const el = e.target.closest(ZOOMABLE);
+    if (!el || el.closest('.lightbox, .previews')) return;
+    e.preventDefault();
+    const box = lightbox();
+    box.list = [...document.querySelectorAll(ZOOMABLE)].filter(x => !x.closest('.lightbox, .previews, [hidden]'));
+    box.at = Math.max(0, box.list.indexOf(el));
+    show();
+    box.dlg.showModal();
+  });
+
   // A second tap on "Lưu" must not save twice: switch the submit buttons off once a POST form is sent.
   document.addEventListener('submit', e => {
     if (e.defaultPrevented || e.target.method !== 'post') return;

@@ -8,7 +8,9 @@
     const $ = id => document.getElementById(id);
     const stage = $('stage'), blkLogo = $('blk-logo'), blkCode = $('blk-code'), logoImg = $('logoimg');
     const real = $('real'), msg = $('editmsg'), sample = $('sample');
-    const RATIO = { doc: '2 / 3', vuong: '1 / 1', ngang: '3 / 2' };
+    const perPhoto = ed.dataset.perPhoto === '1';                      // editing one photo (its real shape) instead of the shop layout
+    const SAVE_URL = ed.dataset.saveUrl, PREVIEW_URL = ed.dataset.previewUrl;
+    const RATIO = perPhoto ? { doc: ed.dataset.aspect } : { doc: '2 / 3', vuong: '1 / 1', ngang: '3 / 2' };
     let shape = 'doc', dirty = false, timer;
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     const get = path => path.split('.').reduce((o, k) => o[k], L);
@@ -51,7 +53,7 @@
     }
 
     function refreshReal() {
-      real.src = '/cau-hinh-anh/xem-truoc?' + new URLSearchParams({ shape, l: JSON.stringify(L) });
+      real.src = PREVIEW_URL.split('?')[0] + '?' + new URLSearchParams({ ...(perPhoto ? {} : { shape }), l: JSON.stringify(L) });
     }
 
     // Keep a block inside the photo and snap it to the page margins, the centre line and the other block.
@@ -125,7 +127,7 @@
       changed();
     }));
 
-    $('shapes').querySelectorAll('[data-shape]').forEach(b => b.addEventListener('click', () => {
+    $('shapes')?.querySelectorAll('[data-shape]').forEach(b => b.addEventListener('click', () => {
       shape = b.dataset.shape;
       $('shapes').querySelectorAll('[data-shape]').forEach(o => o.setAttribute('aria-pressed', o === b));
       sample.src = '/cau-hinh-anh/mau.jpg?shape=' + shape;
@@ -133,19 +135,40 @@
       refreshReal();
     }));
 
-    $('reset').addEventListener('click', () => {
+    // ready-made looks: each one sets some of the values, everything else stays as it is
+    const PRESETS = {
+      default: DEF,
+      center: { logo: { on: true, mode: 'white', x: 0.5, y: 0.13, w: 34, opacity: 100 }, code: { on: true, style: 'text', x: 0.5, y: 0.94, size: 5, rule: true } },
+      left: { logo: { on: true, mode: 'white', x: 0.2, y: 0.09, w: 26, opacity: 100 }, code: { on: true, style: 'tag', x: 0.2, y: 0.95, size: 4.5 } },
+      codeonly: { logo: { on: false }, code: { on: true, style: 'pill', x: 0.82, y: 0.95, size: 4 } },
+    };
+    ed.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+      const p = JSON.parse(JSON.stringify(PRESETS[b.dataset.preset]));
+      for (const k of ['logo', 'code']) Object.assign(L[k], p[k]);
+      changed();
+    }));
+
+    $('reset')?.addEventListener('click', () => {
       if (!confirm('Về bố cục kiểu 5 mặc định? (Chưa lưu cho tới khi bấm Lưu bố cục.)')) return;
       Object.assign(L, JSON.parse(JSON.stringify(DEF)));
       changed();
+    });
+
+    // one photo: drop its own layout and follow the shop layout again
+    $('resetown')?.addEventListener('click', async () => {
+      if (!confirm('Bỏ bố cục riêng của ảnh này và theo bố cục chung của cửa hàng?')) return;
+      const r = await fetch(SAVE_URL.replace(/luu$/, 'mac-dinh'), { method: 'POST' });
+      if (r.ok) { dirty = false; location.reload(); } else msg.textContent = 'Chưa làm được, thử lại.';
     });
 
     $('save').addEventListener('click', async () => {
       const btn = $('save');
       btn.disabled = true;
       try {
-        const r = await fetch('/cau-hinh-anh/luu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(L) });
+        const r = await fetch(SAVE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(L) });
         const j = await r.json();
-        if (r.ok) {
+        if (r.ok && perPhoto) { dirty = false; msg.textContent = 'Đã lưu cho ảnh này ✓'; const ro = $('resetown'); if (ro) ro.disabled = false; }
+        else if (r.ok) {
           dirty = false;
           msg.textContent = 'Đã lưu. Đang vẽ lại các ảnh đã có theo bố cục mới (xem tiến độ ở bước 3)…';
           await applyAll();

@@ -5,6 +5,7 @@ so another photo set with other rules needs no code change.
 """
 from datetime import datetime
 import hashlib
+import json
 import io
 import shutil
 import sqlite3
@@ -301,6 +302,23 @@ def delete_photo(conn, root, photo_id):
     conn.execute("DELETE FROM photo WHERE id = ?", (photo_id,))
 
 
+def delete_product(conn, root, product_id):
+    """Remove a HIDDEN product for good. Its photos go to _trash like any deleted photo; the code stays used up
+    (group_counter is never lowered). Its change history goes with it."""
+    row = conn.execute("SELECT hidden FROM product WHERE id = ?", (product_id,)).fetchone()
+    if row is None:
+        raise ValueError("Không tìm thấy mẫu")
+    if not row["hidden"]:
+        raise ValueError("Chỉ xóa được mẫu đã ẩn")
+    with transaction(conn):
+        for (pid,) in conn.execute("SELECT id FROM photo WHERE product_id = ?", (product_id,)).fetchall():
+            delete_photo(conn, root, pid)
+        conn.execute("UPDATE product SET pot_product_id = NULL WHERE pot_product_id = ?", (product_id,))
+        for t in ("product_flower", "product_tag", "quick_entry", "product_alias", "change_log", "pot_item"):
+            conn.execute(f"DELETE FROM {t} WHERE product_id = ?", (product_id,))
+        conn.execute("DELETE FROM product WHERE id = ?", (product_id,))
+
+
 TRASH_DAYS = 30
 
 
@@ -370,7 +388,7 @@ def restyle(conn, root, photo_id, *, stamp_position=None, logo=None, logo_positi
         raise ValueError(f"bad logo mode {logo!r}")
     if logo_position not in (None, *LOGO_POSITIONS):
         raise ValueError(f"bad logo position {logo_position!r}")
-    row = conn.execute("SELECT ph.original_path, ph.stamped_path, ph.stamp_position AS own_stamp, ph.logo AS own_logo,"
+    row = conn.execute("SELECT ph.original_path, ph.stamped_path, ph.layout AS own_layout, ph.stamp_position AS own_stamp, ph.logo AS own_logo,"
                        " ph.logo_position AS own_lpos, p.code, c.* FROM photo ph"
                        " JOIN product p ON p.id = ph.product_id JOIN collection c ON c.id = p.collection_id"
                        " WHERE ph.id = ?", (photo_id,)).fetchone()
@@ -385,12 +403,41 @@ def restyle(conn, root, photo_id, *, stamp_position=None, logo=None, logo_positi
     with Image.open(root / row["original_path"]) as im:
         im.load()
         img = resize_long_edge(normalize(im), row["long_edge_px"])
-    out = _compose(img, row["code"], row, _choice_look(conn, root, cfg, *new))
+    look_ = _choice_look(conn, root, cfg, *new)
+    if row["own_layout"]:                                       # a layout made for this photo replaces the shop layout and the corner choices
+        look_ = {**look_, "layout": layout.clean(json.loads(row["own_layout"]))[0], "mode": None, "slot": None, "corner": None}
+    out = _compose(img, row["code"], row, look_)
     out.save(root / row["stamped_path"], "JPEG", quality=row["jpeg_quality"], optimize=True)
     conn.execute("UPDATE photo SET stamp_position = ?, logo = ?, logo_position = ? WHERE id = ?",
                  (None if new[0] == cfg["corner"] else new[0], None if new[1] == cfg["mode"] else new[1],
                   None if new[2] == cfg["position"] else new[2], photo_id))
     return True
+
+
+def set_layout(conn, root, photo_id, lay):
+    """Give one photo its own logo and code layout (a dict from the editor), or None to follow the shop layout again.
+    The picture is drawn again. A layout equal to the shop's is stored as "follow the shop"."""
+    row = conn.execute("SELECT manual_stamp FROM photo WHERE id = ?", (photo_id,)).fetchone()
+    if row is None:
+        raise ValueError(f"unknown photo {photo_id}")
+    if row["manual_stamp"]:
+        raise ValueError("Ảnh này đã được ghi mã bằng tay nên không vẽ lại được")
+    if lay is not None:
+        lay, errors = layout.clean(lay)
+        if errors:
+            raise ValueError("; ".join(errors))
+        if lay == layout.load(conn):
+            lay = None
+    conn.execute("UPDATE photo SET layout = ? WHERE id = ?", (json.dumps(lay) if lay else None, photo_id))
+    restyle(conn, root, photo_id, force=True)
+
+
+def photo_base(conn, root, photo_id, long_edge=900):
+    """The photo without logo and code (from the untouched original), for the layout editor."""
+    row = conn.execute("SELECT original_path FROM photo WHERE id = ?", (photo_id,)).fetchone()
+    with Image.open(Path(root) / row["original_path"]) as im:
+        im.load()
+        return resize_long_edge(normalize(im), long_edge)
 
 
 def restamp(conn, root, photo_id, position):

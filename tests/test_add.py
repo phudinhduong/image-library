@@ -181,6 +181,16 @@ class AddScreen(unittest.TestCase):
         self.assertEqual(self.count("photo"), 1)
         self.assertEqual(list((self.photos / "_tmp").iterdir()), [])
 
+    def test_photos_can_be_enlarged(self):
+        self.post(files=[("a.jpg", jpeg("red"), "image/jpeg")])
+        pid, code = self.conn.execute("SELECT p.id, ph.photo_code FROM product p JOIN photo ph ON ph.product_id = p.id").fetchone()
+        self.assertIn(f'data-zoom="/img/{code}"', self.client.get("/").text)               # magnifier on the search card
+        edit = self.client.get(f"/p/{pid}/sua").text
+        self.assertIn(f"/sua/img/{code}?size=full", edit)
+        thumb, full = (self.client.get(f"/p/{pid}/sua/img/{code}{q}") for q in ("", "?size=full"))
+        self.assertEqual((thumb.status_code, full.status_code), (200, 200))
+        self.assertGreater(len(full.content), len(thumb.content))
+
     def test_three_prices_on_detail_and_table(self):
         self.post()
         pid = self.conn.execute("SELECT id FROM product").fetchone()[0]

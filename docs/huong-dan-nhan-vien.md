@@ -12,6 +12,10 @@
 
 Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ dấu, chữ hoa hay thường đều được). Kết quả hiện ngay. Bấm vào mẫu để xem ảnh lớn.
 
+## Xem ảnh lớn
+
+Bấm vào ảnh (ở trang một mẫu, trang Bảng, trang Sửa, Gửi loạt) hoặc nút **⤢** ở góc ảnh trên trang tra cứu: ảnh phóng to cả màn hình. Vuốt trái phải (hoặc bấm ‹ ›, phím mũi tên) để xem ảnh khác, bấm vào ảnh để xem cỡ thật, bấm ✕ hoặc phím Esc để đóng.
+
 ## 2. Gửi khách qua Zalo
 
 - Bấm **Chép mô tả**, rồi dán vào Zalo. Mô tả có sẵn tên mẫu và mã (không có giá).
@@ -61,6 +65,15 @@ Gõ vào ô tìm kiếm, ví dụ `V3`, `45` hoặc `leo lua` (không cần gõ 
 
 Ví dụ: `242 - 4 bầu - tc - anh khanh`. Số trơn như `500` không rõ là cây hay giá nên sẽ báo lỗi, hãy viết `500k` hoặc `5 bầu`. Chưa có kiểu trồng thì báo lỗi; chưa có thợ chỉ báo nhắc. Thợ mới thêm ở **Danh mục**.
 
+## Chỉnh logo và mã trên từng ảnh
+
+Mở **Sửa** một mẫu, ở ảnh cần chỉnh bấm **✎ Chỉnh logo và mã**. Màn hình hiện ảnh đó, bạn:
+1. Chọn một **kiểu có sẵn** (hoặc bỏ qua).
+2. **Kéo logo và mã** tới chỗ hợp (ví dụ tránh che bông hoa); núm vàng góc dưới phải để to nhỏ.
+3. Nhìn **Bản thật** bên cạnh (tự cập nhật), rồi bấm **Lưu cho ảnh này**.
+
+Chỉ ảnh đó đổi. Muốn ảnh quay lại giống cả cửa hàng, bấm **Về bố cục chung của cửa hàng**. Admin chỉnh bố cục chung ở **Quản trị → Logo và mã ảnh** (chỉnh xong, mọi ảnh tự vẽ lại; ảnh đã chỉnh riêng giữ nguyên).
+
 ## Bảng nội bộ
 
 Bấm **Bảng** trên thanh trên cùng: toàn bộ kho dạng bảng, không ảnh. Gõ vào ô tìm (mã, hoa, màu, thợ, ghi chú), mở **Bộ lọc** để lọc nhiều điều kiện, bấm tiêu đề cột để sắp xếp (bấm lần nữa để đảo), nút **Cột** để bật tắt cột. Gửi link của trang cho người khác là họ thấy đúng bảng đó. Tick các dòng rồi bấm **Gửi loạt** ở thanh dưới. Bảng có ba cột giá: **Giá hoa tham khảo**, **Giá chậu**, **Giá chậu hoa tham khảo** (= giá hoa + giá chậu theo công thức). Nút **🖼 Hiện ảnh** bật tắt cột ảnh nhỏ. Mỗi dòng có nút **✎ Sửa**: bấm thì form sửa mở ngay trong cửa sổ nhỏ phía trên bảng, lưu xong bảng tự cập nhật. Chỉ admin sửa giá chậu và thấy nút **Xuất CSV**.
@@ -77,6 +90,12 @@ Mở mẫu, bấm **Sửa**: đổi chậu, ghi chú (giá chậu chỉ admin s�
 
 Bấm **Lưu** một lần là đủ: nút tự khóa sau khi bấm để không lưu hai lần.
 Sai hoa hoặc số cây: bấm **Tạo bản mới từ mẫu này**.
+
+### Ẩn và xóa mẫu (admin)
+
+- **Ẩn mẫu** (nút ở trang mẫu hoặc trang Sửa): mẫu không còn hiện khi tra cứu, mã vẫn giữ. Tick "Hiện cả mẫu đã ẩn" ở bộ lọc để thấy lại, bấm **Hiện lại** để đưa về như cũ.
+- **Xóa mẫu**: chỉ xóa được mẫu đã ẩn. Ảnh nằm trong **Thùng rác** 30 ngày, lịch sử sửa của mẫu mất, mã đó không bao giờ được cấp lại.
+- Mã không ghi "2v": số vòi đã nằm trong con số số lượng (V3 2 vòi × 3 cây là `V3-LL-18001`), trùng mã thì số cuối tăng.
 
 Thiếu một kiểu trồng hay loại chậu trong danh sách chọn? Vào **Danh mục** ở thanh trên cùng, thêm mã (1 đến 4 chữ) và tên.
 

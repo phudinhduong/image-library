@@ -57,9 +57,22 @@
         <button type="button" data-mode="quick">Gõ 1 dòng</button><button type="button" data-mode="manual">Điền từng ô</button>
       </div>
       <div id="quickpane" hidden>
-        <label>Gõ hoặc dán, ví dụ <code>242 mini 4 bầu - tc - anh khanh - 1.5tr</code>
+        <label>Gõ hoặc dán một dòng (xem các ví dụ bên dưới)
           <textarea id="quicktext" rows="3" aria-describedby="quickhint" autocapitalize="off" spellcheck="false"></textarea></label>
-        <p class="hint" id="quickhint">Cách nhau bằng dấu <code>-</code> hoặc dấu phẩy. Hoa: mã + số <code>bầu</code>/<code>cây</code>; <code>mini</code> hoặc <code>2v</code> là 2 vòi, không ghi là 1 vòi. Nhiều hoa nối bằng <code>+</code>. Thêm kiểu trồng, thợ, chậu, giá, <code>sỉ</code> + giá, <code>thiệp</code>.</p>
+        <p class="hint" id="quickhint">Cách nhau bằng dấu <code>-</code> hoặc dấu phẩy. Hoa: mã + số <code>bầu</code>/<code>cây</code>; <code>mini</code> hoặc <code>2v</code> là 2 vòi, không ghi là 1 vòi. Nhiều hoa nối bằng <code>+</code>. Thêm kiểu trồng, thợ, chậu, giá chậu (chỉ admin), <code>thiệp</code>.</p>
+        <details class="qex" open>
+          <summary>Ví dụ (bấm một dòng để điền thử)</summary>
+          <ul>
+            <li><button type="button" data-ex="242 - 4 bầu - tc - anh khanh"><code>242 - 4 bầu - tc - anh khanh</code></button> hoa 242, 4 cây, tiểu cảnh, thợ Khánh</li>
+            <li><button type="button" data-ex="V3 2 vòi - 3 cây - ll"><code>V3 2 vòi - 3 cây - ll</code></button> hoa 2 vòi (<code>2v</code> hoặc <code>mini</code> cũng được), leo lũa</li>
+            <li><button type="button" data-ex="V3 x5 - tt - bt"><code>V3 x5 - tt - bt</code></button> <code>x5</code> = 5 cây, truyền thống, chậu Bát Tràng</li>
+            <li><button type="button" data-ex="S22 M x3 - ll"><code>S22 M x3 - ll</code></button> mã hoa có chữ phía sau, tự nối thành <code>S22M</code></li>
+            <li><button type="button" data-ex="V3 x5 + A33 x10 - tt - chị lan"><code>V3 x5 + A33 x10 - tt - chị lan</code></button> nhiều loại hoa nối bằng <code>+</code>, mã sẽ là MIX</li>
+            <li><button type="button" data-ex="V3 2v x3 - ll - khanh - thiệp sinh nhật"><code>V3 2v x3 - ll - khanh - thiệp sinh nhật</code></button> có <code>thiệp</code>: ảnh chỉ để nội bộ, phần chữ còn lại thành ghi chú</li>
+            <li><button type="button" data-ex="242 mini 4 bầu - tc - anh khanh - 1.5tr"><code>242 mini 4 bầu - tc - anh khanh - 1.5tr</code></button> thêm giá chậu (<code>850k</code>, <code>1.5tr</code>, <code>1.500.000</code>), chỉ admin</li>
+            <li><button type="button" data-ex="242, 4c, tc"><code>242, 4c, tc</code></button> dấu phẩy thay cho dấu <code>-</code> cũng được</li>
+          </ul>
+        </details>
         <ul id="quickmsg" class="errors" hidden></ul>
         <ul id="quickwarn" class="qwarn" hidden></ul>
         <div id="quickchips" class="chips" hidden></div>

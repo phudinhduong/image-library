@@ -128,7 +128,7 @@ def create_app(db_path=None, photos_root=None):
     app.mount("/static", FreshStatic(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals["footer"] = lambda: system.footer(db_path)
-    templates.env.globals["LOG_LABELS"] = {"pot_type": "Loại chậu", "pot_price": "Giá chậu", "retail": "Giá lẻ (cũ)", "wholesale": "Giá sỉ (cũ)", "note": "Ghi chú",
+    templates.env.globals["LOG_LABELS"] = {"pot_type": "Loại chậu", "pot_price": "Giá chậu", "retail": "Giá lẻ (cũ)", "wholesale": "Giá sỉ (cũ)", "note": "Ghi chú", "photo_layout": "Logo và mã trên ảnh",
                                            "hidden": "Ẩn (1 = ẩn)", "maker": "Thợ làm", "tags": "Thẻ", "delete_photo": "Xóa ảnh", "add_photo": "Thêm ảnh"}
     templates.env.globals["POSITIONS"] = [("bottom_right", "Dưới phải"), ("bottom_left", "Dưới trái"),
                                           ("top_right", "Trên phải"), ("top_left", "Trên trái")]
@@ -299,7 +299,42 @@ def create_app(db_path=None, photos_root=None):
         p = search.detail(conn, product_id)
         if p is None:
             raise HTTPException(404, "Không tìm thấy sản phẩm")
-        return templates.TemplateResponse(request, "detail.html", {"p": p, "new": bool(moi)})
+        return templates.TemplateResponse(request, "detail.html", {"p": p, "new": bool(moi), "admin": is_admin(request)})
+
+    # --- hide, show and delete a product (admin) ----------------------------------------------
+
+    def admin_product(request, conn, pid):
+        if not is_admin(request):
+            raise HTTPException(403, "Chỉ admin được ẩn, hiện hoặc xóa mẫu")
+        v = search.edit_view(conn, pid)
+        if v is None:
+            raise HTTPException(404, "Không tìm thấy sản phẩm")
+        return v
+
+    @app.post("/p/{pid}/an")
+    def hide_product(request: Request, pid: int, conn=Depends(get_conn)):
+        v = admin_product(request, conn, pid)
+        if not v["hidden"]:
+            db.set_hidden(conn, pid)
+            db.log_change(conn, pid, "hidden", 0, 1, *who(request))
+        return RedirectResponse(f"/p/{pid}/sua?saved=1", status_code=303)
+
+    @app.post("/p/{pid}/hien")
+    def show_product(request: Request, pid: int, conn=Depends(get_conn)):
+        v = admin_product(request, conn, pid)
+        if v["hidden"]:
+            db.set_hidden(conn, pid, False)
+            db.log_change(conn, pid, "hidden", 1, 0, *who(request))
+        return RedirectResponse(f"/p/{pid}", status_code=303)
+
+    @app.post("/p/{pid}/xoa")
+    def delete_product(request: Request, pid: int, conn=Depends(get_conn)):
+        v = admin_product(request, conn, pid)
+        try:
+            images.delete_product(conn, photos_root, pid)
+        except ValueError as e:
+            return render_edit(request, conn, pid, [str(e)], status=409)
+        return RedirectResponse(f"/?hidden=1&deleted={v['code']}", status_code=303)
 
     @app.get("/img/{photo_code}")
     def image(photo_code: str, size: str = "full", conn=Depends(get_conn)):
@@ -449,10 +484,82 @@ def create_app(db_path=None, photos_root=None):
     def edit_form(request: Request, pid: int, saved: int = 0, conn=Depends(get_conn)):
         return render_edit(request, conn, pid, saved=bool(saved))
 
+    # --- logo and code of ONE photo: its own layout (drag them anywhere) -----------------------
+
+    def own_photo(conn, pid, photo_code):
+        row = conn.execute("SELECT ph.id, ph.photo_code, ph.layout, ph.manual_stamp, ph.width_px, ph.height_px, p.code AS product_code"
+                           " FROM photo ph JOIN product p ON p.id = ph.product_id WHERE p.id = ? AND ph.photo_code = ?",
+                           (pid, photo_code)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Không tìm thấy ảnh")
+        return row
+
+    @app.get("/p/{pid}/anh/{photo_code}/logo-ma")
+    def photo_layout_page(request: Request, pid: int, photo_code: str, conn=Depends(get_conn)):
+        import json
+        ph = own_photo(conn, pid, photo_code)
+        shop = layout.load(conn)
+        has = images.logo_file(photos_root).is_file()
+        return templates.TemplateResponse(request, "photo_layout.html", {
+            "ph": ph, "pid": pid, "own": bool(ph["layout"]), "layout": layout.clean(json.loads(ph["layout"]))[0] if ph["layout"] else shop,
+            "layout_default": shop, "has_logo": has, "per_photo": True,
+            "save_url": f"/p/{pid}/anh/{photo_code}/luu", "preview_url": f"/p/{pid}/anh/{photo_code}/xem-truoc",
+            "sample_url": f"/p/{pid}/anh/{photo_code}/nen.jpg", "sample_code": ph["product_code"],
+            "back_url": f"/p/{pid}/sua" + ("?embed=1" if request.query_params.get("embed") else ""),
+            "editor_title": "Bố cục riêng cho ảnh này",
+            "editor_hint": "Kéo logo và mã tới chỗ hợp với ảnh này (ví dụ tránh che bông hoa). Chỉ ảnh này đổi, các ảnh khác giữ nguyên.",
+            "logo_version": images.logo_file(photos_root).stat().st_mtime_ns if has else None,
+            "aspect": f"{ph['width_px'] or 2} / {ph['height_px'] or 3}"})
+
+    @app.get("/p/{pid}/anh/{photo_code}/nen.jpg")
+    def photo_layout_base(pid: int, photo_code: str, conn=Depends(get_conn)):
+        """The photo alone (no logo, no code): the editor lays its draggable blocks over it."""
+        return jpeg(images.photo_base(conn, photos_root, own_photo(conn, pid, photo_code)["id"]))
+
+    @app.get("/p/{pid}/anh/{photo_code}/xem-truoc")
+    def photo_layout_preview(pid: int, photo_code: str, l: str = "", conn=Depends(get_conn)):
+        """This photo drawn for real with the layout in `l` (JSON; nothing is saved)."""
+        import json
+        ph = own_photo(conn, pid, photo_code)
+        try:
+            lay, errors = layout.clean(json.loads(l)) if l else (layout.load(conn), [])
+        except ValueError:
+            lay, errors = layout.load(conn), []
+        if errors:
+            raise HTTPException(422, "; ".join(errors))
+        rules = conn.execute("SELECT * FROM collection WHERE code = 'lan'").fetchone()
+        out = images._compose(images.photo_base(conn, photos_root, ph["id"]), ph["product_code"], rules,
+                              {"layout": lay, "logo": images._load_logo(photos_root), "mode": None, "slot": None, "corner": None})
+        return jpeg(out)
+
+    @app.post("/p/{pid}/anh/{photo_code}/luu")
+    async def photo_layout_save(request: Request, pid: int, photo_code: str, conn=Depends(get_conn)):
+        ph = own_photo(conn, pid, photo_code)
+        try:
+            raw = await request.json()
+        except ValueError:
+            return JSONResponse({"errors": ["Dữ liệu gửi lên không đọc được"]}, status_code=422)
+        try:
+            images.set_layout(conn, photos_root, ph["id"], raw)
+        except ValueError as e:
+            return JSONResponse({"errors": [str(e)]}, status_code=422)
+        db.log_change(conn, pid, "photo_layout", None, photo_code, *who(request))
+        return {"ok": True}
+
+    @app.post("/p/{pid}/anh/{photo_code}/mac-dinh")
+    def photo_layout_reset(request: Request, pid: int, photo_code: str, conn=Depends(get_conn)):
+        ph = own_photo(conn, pid, photo_code)
+        try:
+            images.set_layout(conn, photos_root, ph["id"], None)
+        except ValueError as e:
+            return JSONResponse({"errors": [str(e)]}, status_code=422)
+        db.log_change(conn, pid, "photo_layout", photo_code, None, *who(request))
+        return {"ok": True}
+
     @app.get("/p/{pid}/sua/img/{photo_code}")
-    def edit_image(pid: int, photo_code: str, conn=Depends(get_conn)):
-        """Thumbnails of ALL photos of this product (internal ones too) for the edit page only."""
-        rel = search.photo_file(conn, photo_code, "thumb", product_id=pid)
+    def edit_image(pid: int, photo_code: str, size: str = "thumb", conn=Depends(get_conn)):
+        """Thumbnails (or size=full) of ALL photos of this product (internal ones too) for the edit page only."""
+        rel = search.photo_file(conn, photo_code, "full" if size == "full" else "thumb", product_id=pid)
         if not rel or not (photos_root / rel).is_file():
             raise HTTPException(404)
         return FileResponse(photos_root / rel, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
@@ -806,7 +913,11 @@ def create_app(db_path=None, photos_root=None):
                 size = im.size
         return templates.TemplateResponse(request, "logo.html", {
             "has_logo": has, "logo_size": size, "logo_version": version, "layout": layout.load(conn),
-            "layout_default": layout.clean(None)[0], "errors": errors or [], "saved": saved}, status_code=status)
+            "layout_default": layout.clean(None)[0], "errors": errors or [], "saved": saved,
+            "per_photo": False, "save_url": "/cau-hinh-anh/luu", "preview_url": "/cau-hinh-anh/xem-truoc?shape=doc",
+            "sample_url": "/cau-hinh-anh/mau.jpg?shape=doc", "sample_code": "V3-LL-9001",
+            "editor_title": "Bước 2. Bố cục chung của cửa hàng",
+            "editor_hint": "Chọn một kiểu có sẵn rồi chỉnh thêm, hoặc kéo logo và mã tới chỗ bạn muốn. Bấm Lưu bố cục thì mọi ảnh đã có tự được vẽ lại theo bố cục mới (ảnh có bố cục riêng giữ nguyên)."}, status_code=status)
 
     @app.get("/cau-hinh-anh")
     def logo_page(request: Request, saved: str = "", conn=Depends(get_conn)):

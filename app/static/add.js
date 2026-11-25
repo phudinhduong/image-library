@@ -195,6 +195,13 @@
       (b.dataset.mode === 'quick' ? qtext : form.querySelector('[name=flower_code]')).focus();
     }));
 
+    $('#quickpane').addEventListener('click', e => {             // an example line: put it in the box and read it
+      const b = e.target.closest('[data-ex]');
+      if (!b) return;
+      qtext.value = b.dataset.ex;
+      qtext.dispatchEvent(new Event('change')); qtext.focus();
+    });
+
     const label = (name, v) => !v ? '' : form.querySelector(`[data-choice=${name}] [data-v="${v}"]`)?.textContent
                                   || [...(form.elements[name].options || [])].find(o => o.value === v)?.textContent || v;
     const pressed = name => form.querySelectorAll(`[data-choice=${name}] button`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === form.elements[name].value)));

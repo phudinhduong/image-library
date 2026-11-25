@@ -28,7 +28,7 @@
         {% for ph in v.photos %}
         <li>
           <input type="hidden" name="photo_id" value="{{ ph.id }}">
-          <img src="/p/{{ v.id }}/sua/img/{{ ph.code }}" alt="{{ ph.code }}" loading="lazy">
+          <img src="/p/{{ v.id }}/sua/img/{{ ph.code }}" data-full="/p/{{ v.id }}/sua/img/{{ ph.code }}?size=full" alt="{{ ph.code }}" loading="lazy" title="Bấm để xem ảnh lớn">
           <div>
             <strong>{{ ph.code }}</strong>
             {% if ph.old_filename %}<span class="hint">{{ ph.old_filename }}</span>{% endif %}
@@ -36,6 +36,7 @@
             <label class="check"><input type="checkbox" name="internal" value="{{ ph.id }}" {% if ph.internal %}checked{% endif %}> Chỉ nội bộ</label>
             <details class="photoopts">
               <summary>Vị trí mã{% if logo.has %} và logo{% endif %} · Chỉnh</summary>
+              {% if ph.own_layout %}<p class="hint">Ảnh này có bố cục riêng (nút ✎ bên dưới) nên hai ô chọn này không có tác dụng.</p>{% endif %}
               <label class="posrow">Vị trí mã
                 <select name="position_existing">{% for val, label in POSITIONS %}<option value="{{ val }}" {% if ph.position == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
               </label>
@@ -48,6 +49,7 @@
               </label>
               {% endif %}
             </details>
+            {% if not ph.manual_stamp %}<a class="btn ghost smallbtn" href="/p/{{ v.id }}/anh/{{ ph.code }}/logo-ma{% if request.query_params.get('embed') %}?embed=1{% endif %}">✎ Chỉnh logo và mã{% if ph.own_layout %} (đã chỉnh riêng){% endif %}</a>{% endif %}
             <label class="check del"><input type="checkbox" name="delete" value="{{ ph.id }}" {% if not admin %}disabled{% endif %}> Xóa ảnh{% if not admin %} (chỉ admin){% endif %}</label>
           </div>
         </li>
@@ -114,6 +116,19 @@
       <button type="submit" class="primary" id="savebtn">Lưu thay đổi</button>
     </div>
   </form>
+
+  {% if admin and not request.query_params.get('embed') %}
+  <section class="dangerzone">
+    {% if v.hidden %}
+    <p class="hint">Mẫu đang ẩn khỏi tra cứu.</p>
+    <form method="post" action="/p/{{ v.id }}/hien" class="inline"><button type="submit" class="btn">Hiện lại</button></form>
+    <form method="post" action="/p/{{ v.id }}/xoa" class="inline" onsubmit="return confirm('Xóa hẳn {{ v.code }}? Ảnh vào thùng rác 30 ngày, mẫu và lịch sử sửa mất, mã này không được dùng lại.')"><button type="submit" class="ghostbtn danger">Xóa mẫu</button></form>
+    {% else %}
+    <form method="post" action="/p/{{ v.id }}/an" class="inline" onsubmit="return confirm('Ẩn mẫu {{ v.code }} khỏi tra cứu? Hiện lại được bất cứ lúc nào.')"><button type="submit" class="ghostbtn">Ẩn mẫu</button></form>
+    <span class="hint">Ẩn xong mới xóa được hẳn.</span>
+    {% endif %}
+  </section>
+  {% endif %}
 
   {% if history %}
   <section class="history">

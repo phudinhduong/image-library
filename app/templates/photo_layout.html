@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Logo và mã trên ảnh {{ ph.photo_code }} · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<div class="crumb"><a class="back" href="{{ back_url }}">← Quay lại</a></div>
+<main class="page wide">
+  <h1>Logo và mã trên ảnh <span class="mono">{{ ph.photo_code }}</span></h1>
+  {% if ph.manual_stamp %}
+  <p class="warnline">Ảnh này đã được ghi mã bằng tay nên không chỉnh ở đây được.</p>
+  {% else %}
+  <p class="hint">{% if own %}Ảnh này đang có <strong>bố cục riêng</strong>.{% else %}Ảnh này đang theo <strong>bố cục chung</strong> của cửa hàng; chỉnh và lưu sẽ chỉ đổi riêng ảnh này.{% endif %} Ảnh gốc không bao giờ bị sửa.</p>
+  {% include "_layout_editor.html" %}
+  {% endif %}
+</main>
+{% endblock %}
+{% block scripts %}<script src="/static/logo.js" defer></script>{% endblock %}

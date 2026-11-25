@@ -12,7 +12,7 @@
     <ul class="photos-edit">
       {% for it in items %}
       <li>
-        {% if it.has_thumb %}<a href="/thung-rac/anh/{{ it.name }}" target="_blank" title="Bấm để xem ảnh lớn"><img src="/thung-rac/img/{{ it.name }}" alt="{{ it.photo_code }}" loading="lazy"></a>{% endif %}
+        {% if it.has_thumb %}<a href="/thung-rac/anh/{{ it.name }}" target="_blank" title="Bấm để xem ảnh lớn" data-lbl><img src="/thung-rac/img/{{ it.name }}" data-full="/thung-rac/anh/{{ it.name }}" alt="{{ it.photo_code }}" loading="lazy"></a>{% endif %}
         <div>
           <strong>{{ it.photo_code }}</strong>
           <span class="hint">xóa lúc {{ it.deleted.strftime('%d/%m/%Y %H:%M') }}</span>

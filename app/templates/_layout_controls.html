@@ -1,0 +1,41 @@
+      <div class="controls">
+        <fieldset class="group">
+          <legend>Logo</legend>
+          {% if not has_logo %}<p class="hint warnline">Tải logo lên ở bước 1 trước.</p>{% endif %}
+          <label class="check"><input type="checkbox" data-bind="logo.on" {% if not has_logo %}disabled{% endif %}> Ghép logo lên ảnh</label>
+          <label><span>Kiểu màu</span>
+            <select data-bind="logo.mode" {% if not has_logo %}disabled{% endif %}>
+              <option value="white">Logo trắng (hợp ảnh nền tối)</option>
+              <option value="color">Logo màu gốc</option>
+            </select></label>
+          <label><span>Cỡ logo: <b data-show="logo.w">30</b>% chiều rộng ảnh</span>
+            <input type="range" min="5" max="60" step="0.5" data-bind="logo.w" {% if not has_logo %}disabled{% endif %}></label>
+          <label><span>Độ đậm: <b data-show="logo.opacity">100</b>%</span>
+            <input type="range" min="10" max="100" data-bind="logo.opacity" {% if not has_logo %}disabled{% endif %}></label>
+          <button type="button" class="ghostbtn" data-act="logo-center">Căn logo giữa ngang</button>
+          <p class="hint warnline">Ảnh studio đã có logo sẵn thì bỏ tick "Ghép logo" kẻo bị hai logo; ảnh chụp bằng điện thoại thì để tick.</p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Mã sản phẩm</legend>
+          <label class="check"><input type="checkbox" data-bind="code.on"> Ghi mã lên ảnh</label>
+          <label><span>Kiểu mã</span>
+            <select data-bind="code.style">
+              <option value="text">Chữ có đường kẻ vàng (kiểu 5)</option>
+              <option value="pill">Viên thuốc</option>
+              <option value="tag">Tem viền</option>
+            </select></label>
+          <label><span>Cỡ chữ: <b data-show="code.size">5</b>% chiều rộng ảnh</span>
+            <input type="range" min="2" max="12" step="0.1" data-bind="code.size"></label>
+          <div class="three">
+            <label><span>Màu chữ</span><input type="color" data-bind="code.color"></label>
+            <label><span>Màu nền</span><input type="color" data-bind="code.fill"></label>
+            <label><span>Màu viền, kẻ</span><input type="color" data-bind="code.accent"></label>
+          </div>
+          <label class="check" id="rulerow"><input type="checkbox" data-bind="code.rule"> Có đường kẻ phía trên chữ</label>
+          <div class="btnrow">
+            <button type="button" class="ghostbtn" data-act="code-under-logo">Căn mã thẳng hàng với logo</button>
+            <button type="button" class="ghostbtn" data-act="code-center">Căn mã giữa ngang</button>
+          </div>
+        </fieldset>
+      </div>

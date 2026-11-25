@@ -237,9 +237,9 @@ def edit_view(conn, product_id):
     cfg = layout.defaults(conn)
     photos = [{"id": x["id"], "code": x["photo_code"], "no": x["photo_no"], "internal": x["internal"] == 1,
                "old_filename": x["old_filename"], "position": x["pos"] or cfg["corner"], "logo": x["own_logo"] or cfg["mode"],
-               "logo_pos": x["own_lpos"] or cfg["position"]} for x in conn.execute(
+               "logo_pos": x["own_lpos"] or cfg["position"], "own_layout": bool(x["own_layout"]), "manual_stamp": bool(x["manual_stamp"])} for x in conn.execute(
         "SELECT ph.id, ph.photo_code, ph.photo_no, ph.old_filename, ph.stamp_position AS pos,"
-        " ph.logo AS own_logo, ph.logo_position AS own_lpos,"
+        " ph.logo AS own_logo, ph.logo_position AS own_lpos, ph.layout AS own_layout, ph.manual_stamp,"
         " (COALESCE(ph.shareable, c.default_shareable) = 0) AS internal FROM photo ph"
         " JOIN product p ON p.id = ph.product_id JOIN collection c ON c.id = p.collection_id"
         " WHERE ph.product_id = ? ORDER BY ph.photo_no", (product_id,))]

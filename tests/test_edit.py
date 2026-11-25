@@ -103,6 +103,35 @@ class EditScreen(unittest.TestCase):
     def photo(self, no):
         return self.conn.execute("SELECT * FROM photo WHERE product_id = ? AND photo_no = ?", (self.pid, no)).fetchone()
 
+    def test_hide_show_delete_buttons(self):
+        self.assertIn(f"/p/{self.pid}/an", self.client.get(f"/p/{self.pid}").text)
+        r = self.client.post(f"/p/{self.pid}/xoa", follow_redirects=False)                 # not hidden yet: refused
+        self.assertEqual(r.status_code, 409)
+        self.assertIsNotNone(self.conn.execute("SELECT 1 FROM product WHERE id = ?", (self.pid,)).fetchone())
+        self.assertEqual(self.client.post(f"/p/{self.pid}/an", follow_redirects=False).status_code, 303)
+        self.assertEqual(self.client.get(f"/p/{self.pid}").status_code, 404)
+        self.assertIn(f"/p/{self.pid}/xoa", self.client.get(f"/p/{self.pid}/sua").text)
+        self.client.post(f"/p/{self.pid}/hien")
+        self.assertEqual(self.client.get(f"/p/{self.pid}").status_code, 200)
+        self.client.post(f"/p/{self.pid}/an")
+        r = self.client.post(f"/p/{self.pid}/xoa", follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        for t in ("product", "product_flower", "photo", "change_log"):
+            col = "id" if t == "product" else "product_id"
+            self.assertEqual(self.conn.execute(f"SELECT COUNT(*) FROM {t} WHERE {col} = ?", (self.pid,)).fetchone()[0], 0, t)
+        self.assertEqual(self.conn.execute("PRAGMA foreign_key_check").fetchall(), [])
+        self.assertTrue((self.photos / "_trash" / f"{self.code}_1").is_dir())               # photos wait in the trash
+        _, again = db.create_arrangement(self.conn, [("V3", 1, 5), ("A33", 2, 4)], "TT")
+        self.assertNotEqual(again, self.code)                                              # the code is never reused
+        self.assertEqual(self.client.post(f"/p/{self.pid}/an").status_code, 404)
+
+    def test_staff_cannot_hide_or_delete(self):
+        self.client.cookies.clear()
+        self.conn.execute("UPDATE app_user SET role = 'staff' WHERE role = 'admin'")
+        for act in ("an", "hien", "xoa"):
+            self.assertIn(self.client.post(f"/p/{self.pid}/{act}").status_code, (401, 403, 200))
+        self.assertEqual(self.conn.execute("SELECT hidden FROM product WHERE id = ?", (self.pid,)).fetchone()[0], 0)
+
     def post(self, files=(), **over):
         ids = [self.photo(1)["id"], self.photo(2)["id"]]
         data = {"pot_type": "BT", "pot_price": "900000", "note": "", "photo_id": [str(i) for i in ids],

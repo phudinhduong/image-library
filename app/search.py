@@ -23,13 +23,13 @@ def flower_token(code, spikes):
 
 
 def _extras_by_product(conn, ids):
-    """{product_id: [(code, name, price per spike)]} of the ticked price adjustments."""
+    """{product_id: [(code, name, price per spike, style-price multiplier)]} of the ticked price adjustments."""
     out = defaultdict(list)
     if ids:
         for r in conn.execute(
-                "SELECT pe.product_id, c.code, c.name, c.price FROM product_extra pe JOIN category c ON c.kind = 'extra' AND c.code = pe.code"
+                "SELECT pe.product_id, c.code, c.name, c.price, c.factor FROM product_extra pe JOIN category c ON c.kind = 'extra' AND c.code = pe.code"
                 f" WHERE pe.product_id IN ({','.join('?' * len(ids))}) ORDER BY c.sort_order", list(ids)):
-            out[r[0]].append((r[1], r[2], r[3]))
+            out[r[0]].append((r[1], r[2], r[3], r[4]))
     return out
 
 

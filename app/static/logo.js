@@ -8,6 +8,7 @@
     const $ = id => document.getElementById(id);
     const stage = $('stage'), blkLogo = $('blk-logo'), blkCode = $('blk-code'), logoImg = $('logoimg');
     const real = $('real'), msg = $('editmsg'), sample = $('sample');
+    const textEl = $('looseText');                                     // loose photos: free text instead of the product code
     const perPhoto = ed.dataset.perPhoto === '1';                      // editing one photo (its real shape) instead of the shop layout
     const SAVE_URL = ed.dataset.saveUrl, PREVIEW_URL = ed.dataset.previewUrl;
     const RATIO = perPhoto ? { doc: ed.dataset.aspect } : { doc: '2 / 3', vuong: '1 / 1', ngang: '3 / 2' };
@@ -29,7 +30,8 @@
       logoImg.style.opacity = L.logo.opacity / 100;
       logoImg.className = L.logo.mode;
       // code block
-      blkCode.hidden = !L.code.on;
+      if (textEl) $('codetext').textContent = textEl.value.trim();
+      blkCode.hidden = !L.code.on || (textEl && !textEl.value.trim());
       blkCode.style.cssText += `;left:${L.code.x * 100}%;top:${L.code.y * 100}%;font-size:${W * L.code.size / 100}px;` +
         `--cc:${L.code.color};--cf:${L.code.fill};--ca:${L.code.accent}`;
       blkCode.dataset.style = L.code.style;
@@ -53,7 +55,7 @@
     }
 
     function refreshReal() {
-      real.src = PREVIEW_URL.split('?')[0] + '?' + new URLSearchParams({ ...(perPhoto ? {} : { shape }), l: JSON.stringify(L) });
+      real.src = PREVIEW_URL.split('?')[0] + '?' + new URLSearchParams({ ...(perPhoto ? {} : { shape }), ...(textEl ? { t: textEl.value } : {}), l: JSON.stringify(L) });
     }
 
     // Keep a block inside the photo and snap it to the page margins, the centre line and the other block.
@@ -110,6 +112,7 @@
         }
       });
     }
+    textEl?.addEventListener('input', changed);
     wire('logo', blkLogo);
     wire('code', blkCode);
 
@@ -156,7 +159,7 @@
 
     // one photo: drop its own layout and follow the shop layout again
     $('resetown')?.addEventListener('click', async () => {
-      if (!confirm('Bỏ bố cục riêng của ảnh này và theo bố cục chung của cửa hàng?')) return;
+      if (!confirm(textEl ? $('resetown').textContent.trim() + '?' : 'Bỏ bố cục riêng của ảnh này và theo bố cục chung của cửa hàng?')) return;
       const r = await fetch(SAVE_URL.replace(/luu$/, 'mac-dinh'), { method: 'POST' });
       if (r.ok) { dirty = false; location.reload(); } else msg.textContent = 'Chưa làm được, thử lại.';
     });
@@ -165,9 +168,9 @@
       const btn = $('save');
       btn.disabled = true;
       try {
-        const r = await fetch(SAVE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(L) });
+        const r = await fetch(SAVE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(textEl ? { layout: L, text: textEl.value } : L) });
         const j = await r.json();
-        if (r.ok && perPhoto) { dirty = false; msg.textContent = 'Đã lưu cho ảnh này ✓'; const ro = $('resetown'); if (ro) ro.disabled = false; }
+        if (r.ok && perPhoto) { dirty = false; msg.textContent = textEl ? 'Đã lưu ✓' : 'Đã lưu cho ảnh này ✓'; const ro = $('resetown'); if (ro) ro.disabled = false; }
         else if (r.ok) {
           dirty = false;
           msg.textContent = 'Đã lưu. Đang vẽ lại các ảnh đã có theo bố cục mới (xem tiến độ ở bước 3)…';

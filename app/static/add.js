@@ -386,6 +386,39 @@
     e.preventDefault(); depth = 0; zone.classList.remove('dragging');
     take(e.dataTransfer.files);
   });
+  // Ctrl+V (or paste from the menu) of a copied picture or screenshot: taken as photos. Text pastes are left alone.
+  const pastebox = $('#pastebox'), pastenote = $('#pastenote');
+  const takePasted = pics => {                                // clipboard pictures are all called image.png: give each its own name
+    const stamp = Date.now();
+    pastebox.hidden = pastenote.hidden = true;
+    take(pics.map((f, i) => /\.\w+$/.test(f.name) && f.name.toLowerCase() !== 'image.png' ? f
+      : new File([f], `dan-${stamp}-${i + 1}.${f.type.split('/')[1].replace('jpeg', 'jpg')}`, { type: f.type })));
+  };
+  window.addEventListener('paste', e => {
+    const pics = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
+    if (!pics.length) return;
+    e.preventDefault();
+    takePasted(pics);
+  });
+  // "Dán ảnh" button: reads the clipboard directly where the browser allows it (https or localhost). On plain http (the shop's
+  // wifi address) it does not, so a box is shown to long-press and choose Paste there: that works on phones too.
+  $('#photopaste')?.addEventListener('click', async () => {
+    try {
+      const pics = [];
+      for (const it of await navigator.clipboard.read()) {
+        const type = it.types.find(t => t.startsWith('image/'));
+        if (type) pics.push(new File([await it.getType(type)], 'image.png', { type }));
+      }
+      if (pics.length) return takePasted(pics);
+      pastenote.textContent = 'Chưa có ảnh nào được sao chép. Hãy sao chép ảnh trước rồi bấm lại.';
+      pastebox.hidden = true;
+    } catch {
+      pastenote.textContent = 'Trình duyệt không cho nút đọc ảnh ở địa chỉ này. Nhấn giữ vào ô dưới rồi chọn Dán (máy tính: bấm Ctrl+V).';
+      pastebox.hidden = false;
+      pastebox.focus();
+    }
+    pastenote.hidden = false;
+  });
   // A file dropped beside the box would make the browser open it and leave the page: take it as a photo instead.
   window.addEventListener('drop', e => {
     if (!e.dataTransfer?.types.includes('Files') || zone.contains(e.target)) return;

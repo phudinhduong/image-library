@@ -9,7 +9,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from app import db, images, layout, settings
+from app import db, images, layout, loose, settings
 
 STATE = {"running": False, "done": 0, "total": 0, "errors": [], "finished": None}
 _lock = threading.Lock()
@@ -55,14 +55,17 @@ def _run(db_path, photos_root):
     try:
         for _ in range(3):                               # the layout may change while we work: go round again
             sig = signature(conn, photos_root)
-            ids = [r[0] for r in conn.execute("SELECT id FROM photo WHERE manual_stamp = 0 ORDER BY id")]
-            STATE.update(total=len(ids), done=0)
+            jobs = [(f"ảnh #{r[0]}", lambda i: images.restyle(conn, photos_root, i, force=True), r[0])
+                    for r in conn.execute("SELECT id FROM photo WHERE manual_stamp = 0 ORDER BY id")]
+            jobs += [(f"ảnh rời #{r[0]}", lambda i: loose.redraw(conn, photos_root, i), r[0])     # loose photos carry the logo too
+                     for r in conn.execute("SELECT id FROM loose_photo ORDER BY id")]
+            STATE.update(total=len(jobs), done=0)
             errors = len(STATE["errors"])
-            for photo_id in ids:
+            for label, redraw, photo_id in jobs:
                 try:
-                    images.restyle(conn, photos_root, photo_id, force=True)
+                    redraw(photo_id)
                 except Exception as e:                   # one bad photo (missing original ...) must not stop the rest
-                    STATE["errors"].append(f"ảnh #{photo_id}: {e}")
+                    STATE["errors"].append(f"{label}: {e}")
                 STATE["done"] += 1
             if len(STATE["errors"]) == errors:
                 settings.put(conn, "layout_applied", sig)

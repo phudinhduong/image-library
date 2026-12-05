@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import api, auth, batch, catalog, db, entry, images, layout, pricing, quick, recode, rerender, search, settings, system
+from app import api, auth, batch, catalog, db, entry, images, layout, loose, pricing, quick, recode, rerender, search, settings, system
 
 HERE = Path(__file__).parent
 # /bang columns: (key, title, sortable, shown at first)
@@ -575,8 +575,8 @@ def create_app(db_path=None, photos_root=None):
             new_code = recode.change_style(conn, photos_root, pid, style) if style and style != v["style"] else None
         except (ValueError, OSError) as e:
             return render_edit(request, conn, pid, [str(e)], status=422)
-        known = {c for c, _ in search.filter_options(conn)["extras"]} | set(v["extras"])      # a hidden adjustment already on the product stays
-        extra = [c for c in extra if c in known]
+        active = {c for c, _ in search.filter_options(conn)["extras"]}
+        extra = [c for c in extra if c in active] + [c for c in v["extras"] if c not in active]      # a hidden adjustment already on the product stays
         if sorted(extra) != sorted(v["extras"]):
             with db.transaction(conn):
                 db.set_extras(conn, pid, extra)
@@ -693,14 +693,15 @@ def create_app(db_path=None, photos_root=None):
     @app.post("/danh-muc")
     def catalog_save(request: Request, kind: str = Form(...), code: list[str] = Form([]), name: list[str] = Form([]),
                      active: list[str] = Form([]), price: list[str] = Form([]), new_code: str = Form(""), new_name: str = Form(""),
-                     new_price: str = Form(""), conn=Depends(get_conn)):
+                     new_price: str = Form(""), factor: list[str] = Form([]), new_factor: str = Form(""), conn=Depends(get_conn)):
         if kind not in catalog.KINDS:
             raise HTTPException(404)
         prices = dict(zip(code, price)) if kind in catalog.PRICED and len(price) == len(code) else None
         errors = catalog.save(conn, kind, [(c, n, c in active) for c, n in zip(code, name)], new_code, new_name,
-                              prices=prices, new_price=new_price)
+                              prices=prices, new_price=new_price,
+                              factors=dict(zip(code, factor)) if kind == "extra" and len(factor) == len(code) else None, new_factor=new_factor)
         if errors:
-            return render_catalog(request, conn, {kind: errors}, typed={kind: (new_code, new_name, new_price)}, status=422)
+            return render_catalog(request, conn, {kind: errors}, typed={kind: (new_code, new_name, new_price, new_factor)}, status=422)
         return RedirectResponse(f"/danh-muc?saved={kind}", status_code=303)
 
     # --- trash, bulk prices, CSV (owner pages) ----------------------------------------
@@ -734,7 +735,7 @@ def create_app(db_path=None, photos_root=None):
         ok, errors = 0, []
         for n in name or [""]:
             try:
-                images.restore_from_trash(conn, photos_root, n)
+                (loose.restore if loose.is_trash_name(n) else images.restore_from_trash)(conn, photos_root, n)
                 ok += 1
             except ValueError as e:
                 errors.append(str(e))
@@ -946,6 +947,7 @@ def create_app(db_path=None, photos_root=None):
         return render_logo(request, conn, saved=saved)
 
     @app.get("/cau-hinh-anh/logo.png")
+    @app.get("/logo.png")                                   # for the editors staff use too (/cau-hinh-anh is admin only)
     def logo_png():
         f = images.logo_file(photos_root)
         if not f.is_file():
@@ -1010,6 +1012,117 @@ def create_app(db_path=None, photos_root=None):
     @app.get("/cau-hinh-anh/tien-do")
     def logo_progress():
         return rerender.status()
+
+    # --- loose photos: no product, only the logo and an optional free text (/anh-roi) ---------------
+
+    def loose_row(conn, photo_id):
+        """The photo, or None for id 0 (the common look of every loose photo)."""
+        row = loose.get(conn, photo_id) if photo_id else None
+        if photo_id and row is None:
+            raise HTTPException(404, "Không tìm thấy ảnh")
+        return row
+
+    @app.get("/anh-roi")
+    def loose_page(request: Request, saved: str = "", n: int = 0, conn=Depends(get_conn)):
+        return templates.TemplateResponse(request, "loose.html", {
+            "photos": loose.all_photos(conn), "has_logo": images.logo_file(photos_root).is_file(), "saved": saved, "n": n,
+            "errors": request.query_params.getlist("err")})
+
+    @app.post("/anh-roi/tai-len")
+    def loose_upload(photo: list[UploadFile] = File([]), conn=Depends(get_conn)):
+        with tempfile.TemporaryDirectory() as tmp:
+            saved, errors = entry.save_uploads([p for p in photo if p.filename], tmp)
+            for path, name in saved:
+                loose.add(conn, photos_root, path, name)
+        return RedirectResponse("/anh-roi?" + urlencode([("saved", "up"), ("n", len(saved))] + [("err", e) for e in errors]), status_code=303)
+
+    @app.get("/anh-roi/zip")
+    def loose_zip(id: list[int] = Query([]), conn=Depends(get_conn)):
+        data, count = loose.zip_bytes(conn, photos_root, set(id))
+        if not count:
+            raise HTTPException(404, "Chưa có ảnh nào")
+        return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{loose.zip_name()}"'})
+
+    @app.get("/anh-roi/{photo_id}/anh.jpg")
+    def loose_image(photo_id: int, size: str = "full", tai: int = 0, conn=Depends(get_conn)):
+        row = loose_row(conn, photo_id) if photo_id else None
+        if row is None:
+            raise HTTPException(404)
+        f = photos_root / row["thumb_path" if size == "thumb" else "stamped_path"]
+        if not f.is_file():
+            raise HTTPException(404)
+        headers = {"Cache-Control": "no-cache"}
+        if tai:
+            headers["Content-Disposition"] = f'attachment; filename="anh-roi-{photo_id}.jpg"'      # the upload name may not be ASCII
+        return FileResponse(f, media_type="image/jpeg", headers=headers)
+
+    @app.get("/anh-roi/{photo_id}/sua")
+    def loose_edit(request: Request, photo_id: int, conn=Depends(get_conn)):
+        row = loose_row(conn, photo_id)
+        lay, text = loose.look(conn, row)
+        base = loose.base(conn, photos_root, photo_id)
+        has = images.logo_file(photos_root).is_file()
+        url = f"/anh-roi/{photo_id}"
+        return templates.TemplateResponse(request, "loose_edit.html", {
+            "row": row, "own": bool(row and row["layout"]) or (not row and settings.get(conn, "loose_layout") != ""),
+            "layout": lay, "layout_default": loose.common(conn)[0] if row else layout.load(conn), "text": text, "has_logo": has,
+            "per_photo": True, "text_mode": True, "save_url": f"{url}/luu", "preview_url": f"{url}/xem-truoc",
+            "sample_url": f"{url}/nen.jpg", "sample_code": text, "back_url": "/anh-roi",
+            "editor_title": "Bố cục riêng cho ảnh này" if row else "Bố cục chung cho mọi ảnh rời",
+            "editor_hint": ("Kéo logo và chữ tới chỗ hợp với ảnh này. Chỉ ảnh này đổi." if row else
+                            "Kéo logo và chữ trên ảnh mẫu (ảnh rời mới nhất). Bấm Lưu thì mọi ảnh rời đang theo bố cục chung được vẽ lại."),
+            "reset_label": "Theo bố cục chung" if row else "Về bố cục logo của cửa hàng",
+            "save_label": "Lưu cho ảnh này" if row else "Lưu cho cả loạt",
+            "logo_version": images.logo_file(photos_root).stat().st_mtime_ns if has else None,
+            "aspect": f"{base.width} / {base.height}" if base else "2 / 3"})
+
+    @app.get("/anh-roi/{photo_id}/nen.jpg")
+    def loose_base(photo_id: int, conn=Depends(get_conn)):
+        loose_row(conn, photo_id)
+        return jpeg(loose.base(conn, photos_root, photo_id) or sample_photo(conn, "doc"))
+
+    @app.get("/anh-roi/{photo_id}/xem-truoc")
+    def loose_preview(photo_id: int, l: str = "", t: str = "", conn=Depends(get_conn)):
+        """The photo drawn for real with the layout in `l` (JSON) and the text `t` (nothing is saved)."""
+        import json
+        row = loose_row(conn, photo_id)
+        try:
+            lay, errors = layout.clean(json.loads(l)) if l else (loose.look(conn, row)[0], [])
+        except ValueError:
+            lay, errors = loose.look(conn, row)[0], []
+        text, terr = loose.clean_text(t)
+        if errors or terr:
+            raise HTTPException(422, "; ".join(errors + terr))
+        base = loose.base(conn, photos_root, photo_id) or sample_photo(conn, "doc")
+        return jpeg(loose.draw(conn, photos_root, base, lay, text))
+
+    @app.post("/anh-roi/{photo_id}/luu")
+    async def loose_save(request: Request, photo_id: int, conn=Depends(get_conn)):
+        """The editor sends {"layout": {...}, "text": "..."}."""
+        loose_row(conn, photo_id)
+        try:
+            raw = await request.json()
+            lay, text = raw["layout"], str(raw.get("text", ""))
+        except (ValueError, KeyError, TypeError):
+            return JSONResponse({"errors": ["Dữ liệu gửi lên không đọc được"]}, status_code=422)
+        errors = (loose.set_own(conn, photos_root, photo_id, lay, text) if photo_id
+                  else loose.save_common(conn, photos_root, lay, text))
+        return JSONResponse({"errors": errors}, status_code=422) if errors else {"ok": True}
+
+    @app.post("/anh-roi/{photo_id}/mac-dinh")
+    def loose_reset(photo_id: int, conn=Depends(get_conn)):
+        loose_row(conn, photo_id)
+        if photo_id:
+            loose.set_own(conn, photos_root, photo_id, None, None)
+        else:
+            loose.reset_common(conn, photos_root)
+        return {"ok": True}
+
+    @app.post("/anh-roi/xoa")
+    def loose_delete(id: list[int] = Form([]), conn=Depends(get_conn)):
+        for i in id:
+            loose.delete(conn, photos_root, i)
+        return RedirectResponse(f"/anh-roi?saved=del&n={len(id)}", status_code=303)
 
     # --- API settings page ---------------------------------------------------------
 

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Ảnh rời · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<main class="page wide">
+  <h1>Ảnh rời</h1>
+  <p class="hint">Ảnh không thuộc mẫu nào (ảnh quảng cáo, ảnh đăng bài…): chỉ ghép logo cửa hàng và chữ tùy ý. Ảnh gốc không bao giờ bị sửa.</p>
+  {% if saved == 'up' %}<p class="okmsg" role="status">Đã thêm {{ n }} ảnh.</p>
+  {% elif saved == 'del' %}<p class="okmsg" role="status">Đã chuyển {{ n }} ảnh vào thùng rác.</p>{% endif %}
+  {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% if not has_logo %}<p class="hint warnline">Chưa có logo cửa hàng: admin tải lên ở trang Logo và mã ảnh.</p>{% endif %}
+
+  <section class="panel">
+    <h2>Đưa ảnh lên</h2>
+    <form method="post" action="/anh-roi/tai-len" enctype="multipart/form-data" id="upform" class="dropbox">
+      <label><span>Chọn một hoặc nhiều ảnh (JPG, PNG, WEBP, HEIC)</span>
+        <input type="file" name="photo" accept="image/*,.heic,.heif" multiple required id="upfile"></label>
+      <p class="dropnote">…hoặc kéo thả ảnh vào khung này.</p>
+      <button type="submit" class="primary">Tải lên và ghép logo</button>
+    </form>
+    <p><a class="btn ghost" href="/anh-roi/0/sua">Chỉnh logo và chữ chung cho cả loạt</a></p>
+  </section>
+
+  {% if photos %}
+  <form method="post" action="/anh-roi/xoa">
+    <div class="actions">
+      <button type="button" class="ghostbtn" id="allpick">Chọn tất cả</button>
+      <button type="submit" class="ghostbtn" formmethod="get" formaction="/anh-roi/zip">Tải ZIP (đã chọn, hoặc tất cả nếu chưa chọn)</button>
+      <button type="submit" class="ghostbtn danger" onclick="return document.querySelector('input[name=id]:checked') ? confirm('Chuyển các ảnh đã chọn vào thùng rác?') : (alert('Chưa chọn ảnh nào.'), false)">Xóa ảnh đã chọn</button>
+    </div>
+    <ul class="grid loosegrid">
+      {% for p in photos %}
+      <li class="card">
+        <a href="/anh-roi/{{ p.id }}/anh.jpg" target="_blank" title="Bấm để xem ảnh lớn"><img src="/anh-roi/{{ p.id }}/anh.jpg?size=thumb" alt="{{ p.name }}" loading="lazy"></a>
+        <label class="check"><input type="checkbox" name="id" value="{{ p.id }}"> <span class="name">{{ p.name }}</span></label>
+        <span class="hint">{% if p.layout %}Bố cục riêng{% if p.text %}: «{{ p.text }}»{% endif %}{% else %}Theo bố cục chung{% endif %}</span>
+        <span class="actions">
+          <a class="btn ghost" href="/anh-roi/{{ p.id }}/anh.jpg?tai=1">Tải về</a>
+          <a class="btn ghost" href="/anh-roi/{{ p.id }}/sua">Sửa riêng</a>
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+  </form>
+  {% else %}
+  <p class="empty">Chưa có ảnh rời nào.</p>
+  {% endif %}
+</main>
+{% endblock %}
+{% block scripts %}<script>
+document.getElementById('allpick')?.addEventListener('click', () => document.querySelectorAll('input[name=id]').forEach(c => { c.checked = true; }));
+const up = document.getElementById('upform');
+up.addEventListener('drop', e => {
+  if (!e.dataTransfer.files.length) return;
+  e.preventDefault();
+  document.getElementById('upfile').files = e.dataTransfer.files;
+  up.submit();
+});
+</script>{% endblock %}

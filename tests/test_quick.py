@@ -121,13 +121,22 @@ class Extras(Base):
         self.assertEqual((j["errors"], j["extras"]), ([], ["UON", "NHUOM"]))
         self.assertEqual(quick.parse(self.conn, "v3 - 3 cây - ll")["extras"], [])
 
+    def test_catalog_saves_factor_and_money(self):
+        from app import catalog
+        rows = [("UON", "Uốn cành", True), ("NHUOM", "Nhuộm", True)]
+        self.assertEqual(catalog.save(self.conn, "extra", rows, prices={"UON": "30000", "NHUOM": ""}, factors={"UON": "", "NHUOM": "1,5"}), [])
+        got = {r["code"]: (r["price"], r["factor"]) for r in catalog.listing(self.conn, "extra")}
+        self.assertEqual(got, {"UON": (30000, None), "NHUOM": (None, 1.5)})
+        self.assertTrue(catalog.save(self.conn, "extra", rows, factors={"UON": "abc", "NHUOM": ""}))      # refused, nothing changed
+
     def test_price_adds_per_spike_and_waits_for_a_price(self):
         from app import pricing
         fl = [("V3", 2, 3)]                                  # 6 spikes
         f = "gia_chau + gia_kieu * so_canh"
         c = lambda *x: pricing.compute(f, pot_price=100, style_price=10, flowers=fl, extras=x)
-        self.assertEqual((c(), c(("UON", "Uốn cành", 30000))), (160, 160 + 180000))
-        self.assertIsNone(c(("NHUOM", "Nhuộm", None)))       # ticked but no price: no guess
+        uon, nhuom = ("UON", "Uốn cành", 30000, None), ("NHUOM", "Nhuộm", None, 2)
+        self.assertEqual((c(), c(uon), c(nhuom), c(uon, nhuom)), (160, 160 + 180000, 100 + 20 * 6, 100 + 20 * 6 + 180000))
+        self.assertIsNone(c(("X", "Chưa giá", None, None)))  # ticked but no price: no guess
 
 
 class WriteApi(Base):

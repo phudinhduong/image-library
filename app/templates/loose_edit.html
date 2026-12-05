@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ editor_title }} · Kho ảnh chậu lan{% endblock %}
+{% block body %}
+<div class="crumb"><a class="back" href="{{ back_url }}">← Ảnh rời</a></div>
+<main class="page wide">
+  <h1>{% if row %}Logo và chữ trên ảnh «{{ row.name }}»{% else %}Logo và chữ chung cho ảnh rời{% endif %}</h1>
+  <p class="hint">{% if row %}{% if own %}Ảnh này đang có <strong>bố cục riêng</strong>.{% else %}Ảnh này đang theo <strong>bố cục chung</strong>; lưu ở đây chỉ đổi riêng ảnh này.{% endif %}
+  {% else %}Mọi ảnh rời không có bố cục riêng đều theo bố cục này.{% endif %} Ảnh gốc không bao giờ bị sửa.</p>
+  {% include "_layout_editor.html" %}
+</main>
+{% endblock %}
+{% block scripts %}<script src="/static/logo.js" defer></script>{% endblock %}

@@ -61,17 +61,20 @@ def _eval(n, v):
 
 def compute(formula, *, pot_price, style_price, flowers, extras=()):
     """Whole-VND price, or None if an input the formula uses is missing or the formula cannot be calculated.
-    flowers = [(code, spikes, plants), ...]; extras = [(code, name, price per spike)] added on top of the formula."""
+    flowers = [(code, spikes, plants), ...]; extras = [(code, name, money per spike or None, multiplier of the style price or None)]: multipliers scale gia_kieu, money per spike is added after the formula."""
     spikes = sum(s * p for _, s, p in flowers)
-    values = {"gia_chau": pot_price, "gia_kieu": style_price, "so_cay": sum(p for _, _, p in flowers),
+    factor = 1
+    for _, _, _, f in extras:
+        factor *= f or 1                                     # 'nhuộm' x2: the style price is multiplied before the formula
+    values = {"gia_chau": pot_price, "gia_kieu": None if style_price is None else style_price * factor, "so_cay": sum(p for _, _, p in flowers),
               "so_canh": spikes}
     try:
         tree = _tree(formula)
         if any(isinstance(n, ast.Name) and values[n.id] is None for n in ast.walk(tree)):
             return None
-        if any(price is None for _, _, price in extras):      # a ticked adjustment with no price yet: no guess
+        if any(price is None and f is None for _, _, price, f in extras):      # a ticked adjustment with no price yet: no guess
             return None
-        return int(_eval(tree, values)) + sum(price for _, _, price in extras) * spikes
+        return int(_eval(tree, values) + sum(price or 0 for _, _, price, _ in extras) * spikes)
     except (ValueError, ZeroDivisionError, OverflowError):
         return None
 

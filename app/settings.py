@@ -8,7 +8,8 @@ import string
 LOGO_MODES = ("none", "color", "white")
 LOGO_POSITIONS = ("top_left", "top_center", "top_right", "bottom_left", "bottom_center", "bottom_right")
 DEFAULTS = {"caption_template": "{name}\nMã: {code}", "layout": "", "layout_applied": "",
-            "session_secret": "", "price_formula": "gia_chau + gia_kieu * so_canh"}
+            "session_secret": "", "price_formula": "gia_chau + gia_kieu * so_canh",
+            "loose_layout": "", "loose_text": ""}
 
 # placeholder -> what it is (listed on the settings page)
 FIELDS = {

@@ -39,13 +39,16 @@
       <p class="hint">Kéo thả nhiều ảnh vào khung, chọn nhiều ảnh cùng lúc, hoặc chụp từng tấm (bấm nhiều lần để thêm). Ảnh có thiệp hoặc tên khách: tick <strong>Chỉ nội bộ</strong> để không gửi khách, không đăng.</p>
       {% if errors and form.flowers %}<p class="hint warn">Trình duyệt không giữ lại ảnh đã chọn, hãy chọn lại ảnh.</p>{% endif %}
       <div class="dropbox">
-        <p class="dropnote">Kéo ảnh thả vào đây</p>
+        <p class="dropnote">Kéo ảnh thả vào đây, hoặc dán ảnh (Ctrl+V)</p>
         <div class="photobtns">
           <label class="photobtn">📷 Chụp ảnh
             <input type="file" class="vh" id="photocam" accept="image/*" capture="environment"></label>
+          <button type="button" class="photobtn" id="photopaste">📋 Dán ảnh</button>
           <label class="photobtn">🖼 Chọn ảnh
             <input type="file" class="vh" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-main data-position-name="position" data-default-position="{{ default_position }}" data-logo-name="logo_mode" data-logo-pos-name="logo_pos" data-has-logo="{{ 1 if logo.has else 0 }}" data-default-logo="{{ logo.mode }}" data-default-logo-pos="{{ logo.position }}"></label>
         </div>
+        <p class="hint" id="pastenote" hidden></p>
+        <div id="pastebox" class="pastebox" contenteditable="true" hidden role="textbox" aria-label="Dán ảnh vào đây">Nhấn giữ ở đây rồi chọn Dán</div>
       </div>
       <ul id="previews" class="previews"></ul>
       <script type="application/json" id="kept">{{ kept | tojson }}</script>

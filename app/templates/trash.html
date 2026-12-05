@@ -6,7 +6,7 @@
   {% if saved == 'restored' %}<p class="okmsg" role="status">Đã khôi phục {{ n or 1 }} ảnh (được đánh số mới ở cuối mẫu).</p>{% endif %}
   {% if saved == 'purged' %}<p class="okmsg" role="status">Đã xóa hẳn {{ n }} ảnh quá {{ days }} ngày.</p>{% endif %}
   {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
-  <p class="hint">Ảnh bị xóa nằm ở đây. Khôi phục sẽ vẽ lại ảnh từ file gốc và gắn vào mẫu cũ với số ảnh mới (cờ "chỉ nội bộ" cũ không giữ lại). Ảnh quá {{ days }} ngày có thể xóa hẳn để giải phóng ổ đĩa.</p>
+  <p class="hint">Ảnh bị xóa nằm ở đây. Khôi phục sẽ vẽ lại ảnh từ file gốc và gắn vào mẫu cũ với số ảnh mới (cờ "chỉ nội bộ" cũ không giữ lại). Ảnh rời (tên bắt đầu bằng roi-) khôi phục về trang Ảnh rời. Ảnh quá {{ days }} ngày có thể xóa hẳn để giải phóng ổ đĩa.</p>
   {% if items %}
   <form method="post" action="/thung-rac/khoi-phuc">
     <ul class="photos-edit">

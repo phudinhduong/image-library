@@ -45,7 +45,7 @@
       <div>{% for key, title, sortable, on in cols %}
         <label class="check"><input type="checkbox" data-col="{{ key }}" {% if on %}checked{% endif %}> {{ title }}</label>{% endfor %}</div>
     </details>
-    <button type="button" class="ghostbtn smallbtn" id="thumbtoggle" aria-pressed="false">🖼 Hiện ảnh</button>
+    <button type="button" class="ghostbtn smallbtn" id="thumbtoggle" aria-pressed="false">Hiện ảnh</button>
     {% if admin %}<a class="btn ghost smallbtn" href="{{ csv_link }}">Xuất CSV</a>{% endif %}
   </div>
 

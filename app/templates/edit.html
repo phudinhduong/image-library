@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Sửa {{ v.code }} · Kho ảnh chậu lan{% endblock %}
 {% block body %}
 <div class="crumb"><a class="back" href="{% if v.hidden %}/?hidden=1{% else %}/p/{{ v.id }}{% endif %}">← Quay lại</a></div>
@@ -67,10 +68,10 @@
       <div class="dropbox">
         <p class="dropnote">Kéo ảnh thả vào đây, hoặc dán ảnh (Ctrl+V)</p>
         <div class="photobtns">
-          <label class="photobtn">📷 Chụp ảnh
+          <label class="photobtn">{{ icon('camera') }} Chụp ảnh
             <input type="file" class="vh" id="photocam" accept="image/*" capture="environment"></label>
-          <button type="button" class="photobtn" id="photopaste">📋 Dán ảnh</button>
-          <label class="photobtn">🖼 Chọn ảnh
+          <button type="button" class="photobtn" id="photopaste">{{ icon('clipboard') }} Dán ảnh</button>
+          <label class="photobtn">{{ icon('image') }} Chọn ảnh
             <input type="file" class="vh" id="photos" name="photos" accept="image/*,.heic,.heif" multiple data-internal-name="new_internal" data-position-name="new_position" data-default-position="{{ default_position }}" data-logo-name="new_logo" data-logo-pos-name="new_logo_pos" data-has-logo="{{ 1 if logo.has else 0 }}" data-default-logo="{{ logo.mode }}" data-default-logo-pos="{{ logo.position }}"></label>
         </div>
         <p class="hint" id="pastenote" hidden></p>

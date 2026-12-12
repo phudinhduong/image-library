@@ -35,7 +35,9 @@ class Login(Base):
         for name, password, role in (("admin", "admin@123456", "admin"), ("user", "user@123", "staff")):
             self.client.cookies.clear()
             r = self.client.post("/dang-nhap", data={"username": name, "password": password, "next": "/bang"}, follow_redirects=False)
-            self.assertEqual((r.status_code, r.headers["location"]), (303, "/bang"))
+            # still the ready-made password (public in the code): sent to change it first
+            self.assertEqual((r.status_code, r.headers["location"]), (303, "/doi-mat-khau?mac-dinh=1"))
+            self.assertIn("mật khẩu có sẵn", self.client.get(r.headers["location"]).text)
             self.assertEqual(self.conn.execute("SELECT role FROM app_user WHERE username = ?", (name,)).fetchone()[0], role)
             self.assertEqual(self.client.get("/bang").status_code, 200)
 
@@ -43,8 +45,21 @@ class Login(Base):
         self.client.cookies.clear()
         self.assertEqual(self.client.post("/dang-nhap", data={"username": "user", "password": "no"}).status_code, 401)
         self.assertEqual(self.client.post("/dang-nhap", data={"username": "nobody", "password": "no"}).status_code, 401)
-        r = self.client.post("/dang-nhap", data={"username": "USER", "password": "user@123", "next": "//evil.com"}, follow_redirects=False)
+        uid = self.conn.execute("SELECT id FROM app_user WHERE username = 'user'").fetchone()[0]
+        auth.set_password(self.conn, uid, "rieng@2026")
+        r = self.client.post("/dang-nhap", data={"username": "USER", "password": "rieng@2026", "next": "//evil.com"}, follow_redirects=False)
         self.assertEqual(r.headers["location"], "/")                                 # name is not case sensitive; no open redirect
+        r = self.client.post("/dang-nhap", data={"username": "user", "password": "rieng@2026", "next": "/bang"}, follow_redirects=False)
+        self.assertEqual(r.headers["location"], "/bang")                             # own password: straight to where it was going
+        self.assertEqual(self.client.get("/dang-nhap?next=/them", follow_redirects=False).headers["location"], "/them")   # already logged in
+
+    def test_empty_fields_and_lock_minutes(self):
+        self.client.cookies.clear()
+        self.assertEqual(self.client.post("/dang-nhap", data={"username": "", "password": ""}).status_code, 422)
+        for _ in range(auth.MAX_FAILS):
+            self.client.post("/dang-nhap", data={"username": "user", "password": "no"})
+        self.assertIn("5 phút", self.client.post("/dang-nhap", data={"username": "user", "password": "no"}).text)
+        self.assertEqual(self.client.get("/logo.png").status_code, 404)              # public (no logo uploaded here), not a login redirect
 
     def test_five_wrong_passwords_lock_the_account(self):
         self.client.cookies.clear()

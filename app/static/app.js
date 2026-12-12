@@ -56,7 +56,10 @@
       ctl?.abort(); ctl = new AbortController();
       $('#results').setAttribute('aria-busy', 'true');            // dims the old list while the new one loads
       fetch(url, { signal: ctl.signal }).then(r => r.text()).then(html => {
-        $('#results').innerHTML = new DOMParser().parseFromString(html, 'text/html').querySelector('#results').innerHTML;
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        $('#results').innerHTML = doc.querySelector('#results').innerHTML;
+        const n = doc.querySelector('#fcount'), fc = $('#fcount');                // the filter count sits outside #results
+        if (n && fc) { fc.textContent = n.textContent; fc.hidden = n.hidden; }
         history.replaceState(null, '', url);
         refreshPicks();
         $('#results').removeAttribute('aria-busy');
@@ -64,6 +67,17 @@
     };
     form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); });
     form.addEventListener('submit', e => { e.preventDefault(); run(); });
+    // a filter chip (or "bỏ hết lọc") clears that filter in the form and searches again (the link works without JS)
+    document.addEventListener('click', e => {
+      const c = e.target.closest('[data-clear]');
+      if (!c) return;
+      e.preventDefault();
+      for (const el of form.elements) {
+        if (!el.name || el.name === 'q' || el.name === 'sort' || (c.dataset.clear !== '*' && el.name !== c.dataset.clear)) continue;
+        if (el.type === 'checkbox') el.checked = false; else el.value = '';
+      }
+      run();
+    });
   }
 
   // "Xem thêm": add the next page under the ones already shown (the link still works without JS).
@@ -90,6 +104,14 @@
     inp.type = show ? 'text' : 'password';
     b.textContent = show ? 'Ẩn' : 'Hiện'; b.setAttribute('aria-pressed', String(show));
   });
+
+  // Login: warn when Caps Lock is on (a common reason for "wrong password"), and show that the form is being sent.
+  const lf = $('#loginform');
+  if (lf) {
+    const caps = $('#capsmsg');
+    lf.addEventListener('keyup', e => { if (e.getModifierState) caps.hidden = !e.getModifierState('CapsLock'); });
+    lf.addEventListener('submit', () => { const b = $('#loginbtn'); b.disabled = true; b.textContent = 'Đang đăng nhập…'; });
+  }
 
   // Previous / next product: the lookup page and the table remember the order of the products they show, the detail page
   // reads it back. Kept per tab (sessionStorage), so it follows the list you were just looking at.

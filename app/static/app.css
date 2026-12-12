@@ -649,3 +649,160 @@ form.inline { display: inline; }
 .loosegrid .card img { object-fit: contain; }
 .loosegrid label.check { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; min-width: 0; }
 .loosegrid label.check input { width: 20px; min-height: 20px; margin: 0; flex: none; }
+
+/* --- lookup page (ui-ux-pro-max pass: minimal/Swiss, SVG icons, removable filter chips, helpful empty state) --- */
+.sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.ico { flex: none; vertical-align: middle; }
+.top { padding: 12px 16px 6px; box-shadow: 0 6px 16px rgba(20, 30, 25, .04); }
+.searchbox { position: relative; display: block; }
+.searchbox > .ico { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.searchbox input { padding-left: 44px; min-height: 48px; font-size: 17px; border-radius: var(--r); box-shadow: var(--sh);
+                   transition: border-color .15s, box-shadow .15s; }
+.searchbox input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); outline: none; }
+.filters summary { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; margin-top: 4px;
+                   border-radius: var(--r-pill); color: var(--text); font-weight: 600; font-size: 14px; list-style: none;
+                   transition: background-color .15s; }
+.filters summary::-webkit-details-marker { display: none; }
+.filters summary:hover, .filters[open] summary { background: var(--accent-weak); }
+.fcount { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill);
+          background: var(--accent); color: var(--accent-text); font-size: 12px; font-weight: 700; }
+.fcount[hidden] { display: none; }
+.resbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 8px; }
+.resbar .count { margin: 0; font-size: 15px; color: var(--muted); }
+.resbar .count strong { color: var(--text); font-size: 17px; }
+.resctl { display: flex; align-items: center; gap: 8px; }
+.sortsel select { width: auto; min-height: 36px; padding: 4px 10px; font-size: 14px; }
+.pickmode { display: inline-flex; align-items: center; gap: 6px; }
+.count .pickmode { margin-left: 0; }
+.fchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.fchip { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 8px 4px 12px; border-radius: var(--r-pill);
+         background: var(--accent-weak); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+         font-size: 14px; text-decoration: none; transition: background-color .15s, border-color .15s; }
+.fchip:hover { border-color: var(--accent); text-decoration: none; }
+.fchip .ico { color: var(--muted); }
+.fclear { align-self: center; padding: 4px 8px; font-size: 14px; }
+.card img, .noimg { aspect-ratio: 4 / 5; }
+.noimg { gap: 6px; align-content: center; }
+.card strong { font-size: 15px; letter-spacing: .01em; }
+.card .name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; }
+.card .price { margin-top: 2px; font-variant-numeric: tabular-nums; }
+.zoombtn { display: grid; place-items: center; width: 40px; min-height: 40px; opacity: .9; }
+.emptybox { text-align: center; padding: 40px 16px; color: var(--muted); }
+.emptybox h2 { color: var(--text); font-size: 18px; margin: 12px 0 8px; }
+.emptybox ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+
+/* --- login page --- */
+.loginpage { display: grid; place-items: start center; padding-top: 8vh; }
+.loginpage .loginbox { width: 100%; max-width: 400px; margin: 0; padding: 28px 24px 20px; border-radius: 16px; }
+.loginbrand { display: grid; justify-items: center; gap: 4px; }
+.loginbrand .mark { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--accent); color: var(--accent-text); font-size: 24px; font-weight: 800; }
+.loginlogo { max-width: 200px; max-height: 84px; object-fit: contain; }
+.loginbrand .hint { margin: 0; }
+.loginbox h1 { text-align: center; font-size: 22px; margin: 14px 0 12px; }
+.loginbox label { display: block; margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: var(--text); }
+.inico { position: relative; display: flex; gap: 8px; align-items: center; }
+.inico > .ico { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
+.inico input { padding-left: 40px; flex: 1; min-width: 0; }
+.inico input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); outline: none; }
+.inico .smallbtn { min-height: 44px; min-width: 64px; }
+.loginerr { display: flex; gap: 8px; align-items: flex-start; padding-left: 12px; }
+.capsmsg { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--warn); font-size: 14px; font-weight: 600; }
+.capsmsg[hidden] { display: none; }
+.loginbox .primary { margin-top: 20px; }
+.loginbox .primary:disabled { opacity: .7; cursor: progress; }
+.loginhelp { text-align: center; margin-top: 14px; }
+:root[data-theme="dark"] .loginlogo { filter: brightness(0) invert(1); opacity: .92; }     /* the dark green logo turns white, like "Logo trắng" on photos */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .loginlogo { filter: brightness(0) invert(1); opacity: .92; } }
+
+/* =====================================================================================================================
+   THEME "VƯỜN LAN" (chosen with ui-ux-pro-max: Organic Biophilic). Warm cream paper, the shop's moss green, an orchid rose
+   for prices and highlights, the logo's gold as a thin decoration. Rounded, soft shadows, Be Vietnam Pro (self-hosted).
+   Last in the file on purpose: it only re-points the variables and softens the shared parts above.
+   ===================================================================================================================== */
+:root {
+  --bg: #f6f3ec; --card: #fffdf9; --text: #1f3329; --muted: #5d6b62; --line: #e5dfd2;
+  --accent: #2f6b4f; --accent-text: #ffffff; --price: #a33a5f; --ok: #2f6b4f; --warn: #a3472b;
+  --orchid: #b8457a; --orchid-weak: color-mix(in srgb, var(--orchid) 12%, var(--card)); --gold: #b8954a;
+  --r: 18px; --r-sm: 12px; --r-pill: 999px;
+  --sh: 0 1px 2px rgba(70, 55, 30, .05), 0 6px 20px rgba(70, 55, 30, .06);
+  --sh-hover: 0 2px 4px rgba(70, 55, 30, .06), 0 14px 32px rgba(70, 55, 30, .12);
+  --font: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+:root[data-theme="dark"] {
+  --bg: #111814; --card: #19221d; --text: #e8eee9; --muted: #a0aea5; --line: #2a3630;
+  --accent: #7cc39c; --accent-text: #0d1611; --price: #f1a2c1; --ok: #7cc39c; --warn: #f0a58c;
+  --orchid: #e690b6; --gold: #d2b26e;
+  --sh: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 20px rgba(0, 0, 0, .25); --sh-hover: 0 2px 4px rgba(0, 0, 0, .45), 0 14px 32px rgba(0, 0, 0, .4);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111814; --card: #19221d; --text: #e8eee9; --muted: #a0aea5; --line: #2a3630;
+    --accent: #7cc39c; --accent-text: #0d1611; --price: #f1a2c1; --ok: #7cc39c; --warn: #f0a58c;
+    --orchid: #e690b6; --gold: #d2b26e;
+    --sh: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 20px rgba(0, 0, 0, .25); --sh-hover: 0 2px 4px rgba(0, 0, 0, .45), 0 14px 32px rgba(0, 0, 0, .4);
+  }
+}
+
+/* type */
+body, button, input, select, textarea { font-family: var(--font); }
+body { font-size: 16px; line-height: 1.55; }
+h1, h2, h3, strong, legend { font-weight: 700; }
+.page h1, .addform h1, .tablepage h1, .detail h1, .prose h1 { font-size: 26px; letter-spacing: -.02em; }
+
+/* header: card-coloured bar with the logo's gold as a hairline underneath */
+.site { background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: saturate(1.2) blur(8px);
+        border-bottom: 1px solid var(--line); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--gold) 40%, transparent); }
+.brand .mark { width: 34px; height: 34px; border-radius: 12px 12px 12px 4px; background: var(--accent); }      /* a leaf-shaped corner */
+.site nav a, .navmore summary { border-radius: var(--r-pill); padding-inline: 12px; }
+.site nav a[aria-current="page"], .navmore summary[aria-current="page"], .navmore[open] summary { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.navpanel { border-radius: var(--r-sm); box-shadow: var(--sh-hover); }
+.navpanel a { border-radius: 10px; }
+
+/* buttons and fields: soft rounded corners, pills for the small ones */
+button, .btn { border-radius: var(--r-sm); }
+.smallbtn, .themebtn, .whoami button, .fchip, .chip, .badge { border-radius: var(--r-pill); }
+input, select, textarea { border-radius: var(--r-sm); background: var(--card); }
+.primary { border-radius: 14px; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+/* surfaces */
+.card, .panel, .addform fieldset, .group, .locked, .keybox, .codebox, .banner, .tablewrap, .modal { border-radius: var(--r); }
+.card { border-color: transparent; padding: 8px 8px 12px; }
+.card img, .noimg { border-radius: 14px; }
+.card:hover { box-shadow: var(--sh-hover); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.card strong { font-size: 15px; letter-spacing: 0; }
+.card .price { color: var(--price); font-weight: 700; }
+.panel { border-color: var(--line); }
+.okmsg { border-radius: var(--r-sm); }
+.errors { border-radius: var(--r-sm); }
+.fchip { background: var(--card); border-color: var(--line); box-shadow: var(--sh); }
+.fchip:hover { border-color: var(--accent); }
+.fcount { background: var(--orchid); color: #fff; }
+
+/* lookup page: the search sits on a soft green-to-cream band */
+.top { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--bg)), var(--bg)); box-shadow: none; border-bottom: 1px solid var(--line); }
+.searchbox input { border-radius: var(--r-pill); min-height: 52px; background: var(--card); }
+@media (min-width: 960px) { .grid { grid-template-columns: repeat(4, 1fr); gap: 18px; } }
+@media (min-width: 1240px) { .grid { grid-template-columns: repeat(5, 1fr); } }
+
+/* login: soft orchid and leaf tints behind the card */
+.loginpage { min-height: 70vh; background:
+  radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--orchid) 14%, transparent), transparent 38%),
+  radial-gradient(circle at 88% 82%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 42%); }
+.loginpage .loginbox { border-radius: 24px; border-color: var(--line); box-shadow: var(--sh-hover); }
+
+/* footer */
+.site-foot { background: transparent; border-top: 1px solid var(--line); }
+.site nav a .long { margin-left: .3em; }                                   /* the link is a flex box: the space before " mẫu" was dropped */
+.photobtn { gap: 8px; }
+@media (max-width: 479px) {                       /* phones: the pill padding above must not push the menu under "Đăng xuất" */
+  .site nav a, .navmore summary { padding-inline: 7px; font-size: 14px; }
+  .site-in { gap: 4px; padding: 0 8px; }
+  .whoami button { padding: 0 10px; }
+}
+.whoami button .ico { display: none; }
+@media (max-width: 419px) {                       /* narrowest phones (and admins, who have one more menu item): logout becomes an icon */
+  .whoami button .ico { display: block; }
+  .whoami button .outtext { display: none; }
+  .whoami button { width: 40px; padding: 0; }
+}
+@media (max-width: 419px) { .site nav { gap: 0; } .site nav a, .navmore summary { padding-inline: 5px; } .brand .mark { width: 30px; height: 30px; } }

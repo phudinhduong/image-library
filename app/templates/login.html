@@ -1,16 +1,29 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Đăng nhập · Kho ảnh chậu lan{% endblock %}
 {% block body %}
-<main class="addform loginbox">
-  <h1>Đăng nhập</h1>
-  {% if error %}<ul class="errors" role="alert"><li>{{ error }}</li></ul>{% endif %}
-  <form method="post" action="/dang-nhap">
-    <input type="hidden" name="next" value="{{ next }}">
-    <label>Tên đăng nhập <input name="username" value="{{ username }}" autofocus autocomplete="username" autocapitalize="none"></label>
-    <label>Mật khẩu
-      <span class="pwrow"><input type="password" name="password" autocomplete="current-password">
-        <button type="button" class="ghostbtn smallbtn" data-showpw aria-pressed="false">Hiện</button></span></label>
-    <button type="submit" class="primary">Đăng nhập</button>
-  </form>
+<main class="loginpage">
+  <section class="loginbox" aria-labelledby="logintitle">
+    <div class="loginbrand">
+      {% if has_logo %}<img src="/logo.png" alt="Logo cửa hàng" class="loginlogo">{% else %}<span class="mark" aria-hidden="true">K</span>{% endif %}
+      <p class="hint">Kho ảnh chậu lan</p>
+    </div>
+    <h1 id="logintitle">Đăng nhập</h1>
+    {% if logged_out %}<p class="okmsg" role="status">Đã đăng xuất.</p>{% endif %}
+    {% if error %}<p class="errors loginerr" role="alert">{{ icon('alert', 18) }} {{ error }}</p>{% endif %}
+    <form method="post" action="/dang-nhap" id="loginform">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label for="lg-user">Tên đăng nhập</label>
+      <div class="inico">{{ icon('user', 18) }}
+        <input id="lg-user" name="username" value="{{ username }}" required {% if not username %}autofocus{% endif %} autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+      <label for="lg-pass">Mật khẩu</label>
+      <div class="inico pwrow">{{ icon('lock', 18) }}
+        <input id="lg-pass" type="password" name="password" required {% if username %}autofocus{% endif %} autocomplete="current-password" aria-describedby="capsmsg">
+        <button type="button" class="ghostbtn smallbtn" data-showpw aria-pressed="false" aria-controls="lg-pass">Hiện</button></div>
+      <p id="capsmsg" class="capsmsg" role="status" hidden>{{ icon('alert', 16) }} Đang bật Caps Lock (chữ hoa).</p>
+      <button type="submit" class="primary" id="loginbtn">Đăng nhập</button>
+    </form>
+    <p class="hint loginhelp">Quên mật khẩu? Nhờ admin đặt lại ở trang Tài khoản.</p>
+  </section>
 </main>
 {% endblock %}

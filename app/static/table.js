@@ -16,7 +16,7 @@
 
   // "Hiện ảnh" / "Ẩn ảnh": the photo column is one of the columns, this is just a shortcut to it.
   const thumbBox = boxes.find(b => b.dataset.col === 'thumb'), thumbBtn = document.getElementById('thumbtoggle');
-  const syncThumb = () => { if (thumbBtn && thumbBox) { thumbBtn.textContent = thumbBox.checked ? '🖼 Ẩn ảnh' : '🖼 Hiện ảnh'; thumbBtn.setAttribute('aria-pressed', String(thumbBox.checked)); } };
+  const syncThumb = () => { if (thumbBtn && thumbBox) { thumbBtn.textContent = thumbBox.checked ? 'Ẩn ảnh' : 'Hiện ảnh'; thumbBtn.setAttribute('aria-pressed', String(thumbBox.checked)); } };
   thumbBox?.addEventListener('change', syncThumb);
   thumbBtn?.addEventListener('click', () => { thumbBox.checked = !thumbBox.checked; thumbBox.dispatchEvent(new Event('change')); });
   syncThumb();

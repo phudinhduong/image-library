@@ -22,7 +22,7 @@ LOCK_SECONDS = 300
 # Pages only the admin may open (prefix match).
 ADMIN_PATHS = ("/cau-hinh-anh", "/cau-hinh-api", "/danh-muc", "/he-thong", "/thung-rac", "/gia-hang-loat", "/xuat-csv",
                "/tai-khoan", "/cong-thuc-gia")
-PUBLIC_PATHS = ("/dang-nhap", "/healthz", "/static/", "/api/v1/")
+PUBLIC_PATHS = ("/dang-nhap", "/healthz", "/static/", "/api/v1/", "/logo.png")     # the login page shows the shop logo
 DEFAULT_USERS = (("admin", "Admin", "admin@123456", "admin"), ("user", "Nhân viên", "user@123", "staff"))
 
 
@@ -55,6 +55,11 @@ def ensure_default_users(conn):
     for username, name, password, role in DEFAULT_USERS:
         conn.execute("INSERT INTO app_user (username, display_name, password_hash, role) VALUES (?,?,?,?)",
                      (username, name, make_hash(password), role))
+
+
+def uses_default_password(user, password):
+    """True when this account still has the ready-made password from DEFAULT_USERS (anyone who read the code knows it)."""
+    return any(user["username"] == name and password == pw for name, _, pw, _ in DEFAULT_USERS)
 
 
 def check_new_password(password):
@@ -106,7 +111,8 @@ def login(conn, username, password):
         _check_hash("00$00", password)                                   # same time as a real check
         return None, "Sai tên đăng nhập hoặc mật khẩu."
     if u["locked_until"] > time.time():
-        return None, "Nhập sai nhiều lần, tài khoản bị khóa vài phút. Thử lại sau."
+        minutes = max(1, round((u["locked_until"] - time.time()) / 60))
+        return None, f"Nhập sai nhiều lần nên tài khoản đang bị khóa. Thử lại sau khoảng {minutes} phút."
     if _check_hash(u["password_hash"], password):
         conn.execute("UPDATE app_user SET failed = 0, locked_until = 0 WHERE id = ?", (u["id"],))
         return u, None

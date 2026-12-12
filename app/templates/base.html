@@ -1,4 +1,4 @@
-<!doctype html>
+{% from "_icons.html" import icon %}<!doctype html>
 <html lang="vi">
 <head>
   <meta charset="utf-8">
@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#2f6b4f">
   <script>try { var z = localStorage.getItem('zoom'); if (z) document.documentElement.style.zoom = z; } catch (e) {}</script>
   <script>try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body{% if request.query_params.get('embed') %} class="embed"{% endif %}>
@@ -38,7 +39,7 @@
     </nav>
     <form method="post" action="/dang-xuat" class="whoami">
       <a href="/doi-mat-khau" title="Đổi mật khẩu">{{ me.display_name or me.username }}{% if is_admin %} (admin){% endif %}</a>
-      <button type="submit" class="ghostbtn">Đăng xuất</button>
+      <button type="submit" class="ghostbtn" aria-label="Đăng xuất" title="Đăng xuất">{{ icon('logout', 18) }}<span class="outtext">Đăng xuất</span></button>
     </form>{% endif %}
   </div>
 </header>

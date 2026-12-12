@@ -5,7 +5,7 @@
   <h1>Gửi loạt{% if items %} ({{ items | length }} mẫu){% endif %}</h1>
   {% if skipped %}<p class="warnline">{{ skipped }} mẫu đã chọn không còn hiện (đã ẩn hoặc không tồn tại) nên bị bỏ qua.</p>{% endif %}
   {% if not items %}
-  <p class="hint">Không có mẫu nào để gửi. Vào <a href="/">Tra cứu</a>, bấm <strong>☑ Chọn nhiều</strong>, tick các mẫu muốn gửi, rồi bấm <strong>Gửi loạt</strong> ở thanh dưới cùng.</p>
+  <p class="hint">Không có mẫu nào để gửi. Vào <a href="/">Tra cứu</a>, bấm <strong>Chọn nhiều</strong>, tick các mẫu muốn gửi, rồi bấm <strong>Gửi loạt</strong> ở thanh dưới cùng.</p>
   <p id="lastbatch" hidden><a class="btn ghost" href="/gui-loat">Gửi lại lần trước</a> <span class="hint"></span></p>
   {% else %}
   <div class="seg" role="group" aria-label="Ảnh gửi đi">

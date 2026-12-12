@@ -1,11 +1,16 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block body %}
 {% if request.query_params.get('deleted') %}<p class="okmsg" role="status">Đã xóa mẫu {{ request.query_params.get('deleted') }}. Ảnh nằm trong thùng rác 30 ngày.</p>{% endif %}
 <header class="top">
   <form id="search" method="get" action="/" autocomplete="off">
-    <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, mã hoa hoặc kiểu: V3, LL, leo lũa…" aria-label="Tìm kiếm">
-    <details class="filters" {% if active_filters %}open{% endif %}>
-      <summary>Bộ lọc{% if active_filters %} ({{ active_filters }}){% endif %}</summary>
+    <div class="searchrow2">
+      <label class="searchbox">{{ icon('search') }}
+        <span class="sr">Tìm kiếm</span>
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, mã hoa hoặc kiểu: V3, LL, leo lũa…" enterkeyhint="search"></label>
+    </div>
+    <details class="filters">
+      <summary>{{ icon('filter', 18) }} Bộ lọc <span class="fcount" id="fcount" {% if not active_filters %}hidden{% endif %}>{{ active_filters }}</span></summary>
       <div class="filter-grid">
         <label>Kiểu trồng
           <select name="style"><option value="">Tất cả</option>
@@ -47,26 +52,37 @@
 </header>
 <main>
   <div id="results">
-    <p class="count">{{ total }} mẫu
-      <select name="sort" form="search" aria-label="Sắp xếp" onchange="this.form.requestSubmit()">
-        <option value="">Mới nhất</option>
-        <option value="gia-tang" {% if sort == 'gia-tang' %}selected{% endif %}>Giá chậu tăng dần</option>
-        <option value="gia-giam" {% if sort == 'gia-giam' %}selected{% endif %}>Giá chậu giảm dần</option>
-      </select>
-      <button type="button" class="ghostbtn smallbtn pickmode" data-pickmode><span class="off">☑ Chọn nhiều</span><span class="on">Xong chọn</span></button></p>
+    <div class="resbar">
+      <p class="count" role="status"><strong>{{ total }}</strong> mẫu{% if f.q %} cho «{{ f.q }}»{% endif %}</p>
+      <div class="resctl">
+        <label class="sortsel"><span class="sr">Sắp xếp</span>
+          <select name="sort" form="search" onchange="this.form.requestSubmit()">
+            <option value="">Mới nhất</option>
+            <option value="gia-tang" {% if sort == 'gia-tang' %}selected{% endif %}>Giá chậu tăng dần</option>
+            <option value="gia-giam" {% if sort == 'gia-giam' %}selected{% endif %}>Giá chậu giảm dần</option>
+          </select></label>
+        <button type="button" class="ghostbtn smallbtn pickmode" data-pickmode>{{ icon('check', 18) }}<span class="off">Chọn nhiều</span><span class="on">Xong chọn</span></button>
+      </div>
+    </div>
+    {% if chips %}
+    <div class="fchips" aria-label="Bộ lọc đang dùng">
+      {% for c in chips %}<a class="fchip" href="{{ c.url }}" data-clear="{{ c.key }}" aria-label="Bỏ lọc {{ c.text }}">{{ c.text }} {{ icon('x', 14) }}</a>{% endfor %}
+      {% if chips|length > 1 %}<a class="fclear" href="/?q={{ f.q|urlencode }}" data-clear="*">Bỏ hết lọc</a>{% endif %}
+    </div>
+    {% endif %}
     {% if items %}
     <ul class="grid">
       {% for it in items %}
       <li class="cardwrap">
-        {% if it.photo %}<button type="button" class="zoombtn" data-zoom="/img/{{ it.photo }}" data-caption="{{ it.code }}" aria-label="Phóng to ảnh {{ it.code }}">⤢</button>{% endif %}
+        {% if it.photo %}<button type="button" class="zoombtn" data-zoom="/img/{{ it.photo }}" data-caption="{{ it.code }}" aria-label="Phóng to ảnh {{ it.code }}">{{ icon('expand', 18) }}</button>{% endif %}
         {% if not it.hidden %}<label class="pick" title="Chọn để gửi loạt"><input type="checkbox" data-pick="{{ it.id }}" aria-label="Chọn {{ it.code }} để gửi loạt"></label>{% endif %}
         <a class="card{% if it.hidden %} is-hidden{% endif %}" href="/p/{{ it.id }}{% if it.hidden %}/sua{% endif %}">
           {% if it.photo %}
           <img src="/img/{{ it.photo }}?size=thumb" alt="{{ it.code }}" loading="lazy">
           {% elif it.hidden %}
-          <div class="noimg">Đã ẩn<br>(bấm để sửa)</div>
+          <div class="noimg">{{ icon('image', 28) }}Đã ẩn<br>(bấm để sửa)</div>
           {% else %}
-          <div class="noimg">Chưa có ảnh<br>gửi khách</div>
+          <div class="noimg">{{ icon('image', 28) }}Chưa có ảnh<br>gửi khách</div>
           {% endif %}
           <strong>{{ it.code }}</strong>
           <span class="name">{{ it.name }}</span>
@@ -77,7 +93,15 @@
     </ul>
     {% if more %}<a class="more" href="{{ request.url.include_query_params(page=next_page) }}">Xem thêm</a>{% endif %}
     {% else %}
-    <p class="empty">Không có mẫu nào khớp.</p>
+    <div class="emptybox">
+      {{ icon('search', 40) }}
+      <h2>Không có mẫu nào khớp{% if f.q %} «{{ f.q }}»{% endif %}</h2>
+      <ul class="hint">
+        {% if chips %}<li>Bỏ bớt bộ lọc ở trên, hoặc <a href="/?q={{ f.q|urlencode }}" data-clear="*">bỏ hết lọc</a>.</li>{% endif %}
+        {% if f.q %}<li>Thử gõ ngắn hơn: chỉ mã hoa (V3) hoặc kiểu trồng (LL, leo lũa).</li>{% endif %}
+        <li><a href="/">Xem tất cả mẫu</a> hoặc <a href="/them">thêm mẫu mới</a>.</li>
+      </ul>
+    </div>
     {% endif %}
   </div>
 </main>

@@ -4,6 +4,7 @@ Run:  .venv\\Scripts\\python -m app.main      (or scripts/run_server.bat)
 Env:  KHO_DB (default data/kho.db), KHO_PHOTOS (default photos), KHO_HOST (default 0.0.0.0), KHO_PORT (default 8000)
 """
 import ipaddress
+import mimetypes
 import os
 import socket
 import tempfile
@@ -20,12 +21,18 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import api, auth, batch, catalog, db, entry, images, layout, loose, pricing, quick, recode, rerender, search, settings, system
 
 HERE = Path(__file__).parent
+mimetypes.add_type("font/woff2", ".woff2")                 # Windows may not know it; the self-hosted font needs the right type
 # /bang columns: (key, title, sortable, shown at first)
 TABLE_COLS = [("code", "Mã", True, True), ("thumb", "Ảnh", False, False), ("flower", "Hoa", True, True), ("color", "Màu", True, True), ("plants", "Số cây", True, True),
               ("spikes", "Số vòi", True, False), ("style", "Kiểu trồng", True, True), ("pot", "Loại chậu", True, True),
               ("maker", "Thợ làm", True, True), ("ref", "Giá hoa tham khảo", False, True), ("pot_price", "Giá chậu", True, True), ("ref_total", "Giá chậu hoa tham khảo", False, True),
               ("photos", "Số ảnh", True, True), ("tags", "Thẻ", False, False), ("note", "Ghi chú", False, True),
               ("created", "Ngày tạo", True, True), ("updated", "Ngày sửa", True, False), ("hidden", "Trạng thái", True, False)]
+
+
+# lookup page: the active filters shown as removable chips, in this order
+FILTER_TITLES = [("style", "Kiểu"), ("flower", "Hoa"), ("color", "Màu"), ("pot", "Chậu"), ("maker", "Thợ"), ("tag", "Thẻ"),
+                 ("pmin", "Giá từ"), ("pmax", "Giá đến"), ("plants", "Số cây"), ("spikes", "Số vòi"), ("hidden", "Cả mẫu đã ẩn")]
 
 
 def _int(s):
@@ -160,23 +167,32 @@ def create_app(db_path=None, photos_root=None):
     def safe_next(n):
         return n if n.startswith("/") and not n.startswith(("//", "/\\")) else "/"
 
+    def render_login(request, next, error="", username="", status=200):
+        return templates.TemplateResponse(request, "login.html", {
+            "next": safe_next(next), "error": error, "username": username, "has_logo": images.logo_file(photos_root).is_file(),
+            "logged_out": request.query_params.get("ra") == "1"}, status_code=status)
+
     @app.get("/dang-nhap")
     def login_form(request: Request, next: str = "/"):
-        return templates.TemplateResponse(request, "login.html", {"next": safe_next(next), "error": "", "username": ""})
+        if request.state.user:                               # already logged in: go straight on
+            return RedirectResponse(safe_next(next), status_code=303)
+        return render_login(request, next)
 
     @app.post("/dang-nhap")
     def login(request: Request, username: str = Form(""), password: str = Form(""), next: str = Form("/"), conn=Depends(get_conn)):
+        if not username.strip() or not password:
+            return render_login(request, next, "Nhập tên đăng nhập và mật khẩu.", username, status=422)
         user, error = auth.login(conn, username, password)
         if error:
-            return templates.TemplateResponse(request, "login.html", {"next": safe_next(next), "error": error, "username": username},
-                                              status_code=401)
-        r = RedirectResponse(safe_next(next), status_code=303)
+            return render_login(request, next, error, username, status=401)
+        go = "/doi-mat-khau?mac-dinh=1" if auth.uses_default_password(user, password) else safe_next(next)
+        r = RedirectResponse(go, status_code=303)
         r.set_cookie(auth.COOKIE, auth.make_cookie(conn, user), max_age=auth.DAYS * 86400, httponly=True, samesite="lax")
         return r
 
     @app.post("/dang-xuat")
     def logout():
-        r = RedirectResponse("/dang-nhap", status_code=303)
+        r = RedirectResponse("/dang-nhap?ra=1", status_code=303)
         r.delete_cookie(auth.COOKIE)
         return r
 
@@ -229,7 +245,8 @@ def create_app(db_path=None, photos_root=None):
 
     @app.get("/doi-mat-khau")
     def password_form(request: Request, saved: str = ""):
-        return templates.TemplateResponse(request, "password.html", {"errors": [], "saved": saved})
+        return templates.TemplateResponse(request, "password.html", {"errors": [], "saved": saved,
+                                                                     "default_pw": request.query_params.get("mac-dinh") == "1"})
 
     @app.post("/doi-mat-khau")
     def password_change(request: Request, old: str = Form(""), new: str = Form(""), again: str = Form(""), conn=Depends(get_conn)):
@@ -289,10 +306,15 @@ def create_app(db_path=None, photos_root=None):
                                      plants=_int(plants), spikes=_int(spikes), maker=maker, color=color)
         params = {"q": q, "style": style, "flower": flower, "pot": pot, "pmin": pmin, "pmax": pmax, "hidden": hidden,
                   "tag": tag, "plants": plants, "spikes": spikes, "maker": maker, "color": color}
+        opts = search.filter_options(conn)
+        names = {"style": dict(opts["styles"]), "pot": dict(opts["pot_types"]), "maker": dict(opts["makers"]), "tag": dict(opts["tags"])}
+        chips = [{"key": k, "text": title if k == "hidden" else f"{title}: {names.get(k, {}).get(params[k], params[k])}",
+                  "url": str(request.url.remove_query_params([k, "page"]))}
+                 for k, title in FILTER_TITLES if params[k]]
         return templates.TemplateResponse(request, "list.html", {
-            "items": items, "total": total, "f": params, "opts": search.filter_options(conn),
+            "items": items, "total": total, "f": params, "opts": opts, "chips": chips,
             "more": page * search.PAGE_SIZE < total, "next_page": page + 1,
-            "sort": sort, "active_filters": sum(1 for k, v in params.items() if v and k != "q")})
+            "sort": sort, "active_filters": len(chips)})
 
     @app.get("/p/{product_id}")
     def product(request: Request, product_id: int, moi: int = 0, conn=Depends(get_conn)):

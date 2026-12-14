@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app import catalog, db, system
+from app import catalog, db, search, system
 from app.main import create_app
 
 
@@ -98,7 +98,7 @@ class Catalog(WebCase):
         return [c["code"] for c in catalog.listing(self.conn, kind)]
 
     def test_add_rename_hide_keeps_old_products(self):
-        pid, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_type="BT")
+        pid, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL")
         self.assertEqual(catalog.save(self.conn, "style", [("TT", "Truyền thống", True), ("TC", "Tiểu cảnh", True),
                                                           ("LL", "Leo lũa", True)], "ng", "Ngâm nước"), [])
         self.assertIn("NG", self.codes("style"))                                          # code upper-cased
@@ -108,9 +108,6 @@ class Catalog(WebCase):
         self.assertEqual(catalog.save(self.conn, "style", [("LL", "Leo lũa", False)]), [])
         self.assertNotIn(("LL", "Leo lũa"), search_styles(self.conn))
         self.assertIn("Lan leo lũa", self.client.get(f"/p/{pid}").text)
-        # rename a pot type
-        self.assertEqual(catalog.save(self.conn, "pot_type", [("BT", "Bát Tràng (cũ)", True)]), [])
-        self.assertIn("Bát Tràng (cũ)", self.client.get(f"/p/{pid}").text)
 
     def test_errors_change_nothing(self):
         before = catalog.listing(self.conn, "style")
@@ -126,17 +123,17 @@ class Catalog(WebCase):
             self.assertEqual(catalog.listing(self.conn, "style"), before)               # nothing was written
 
     def test_usage_count(self):
-        db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_type="BT")
+        db.create_arrangement(self.conn, [("V3", 1, 3)], "LL")
         db.create_arrangement(self.conn, [("V3", 1, 4)], "LL")
         used = {r["code"]: r["used"] for r in catalog.listing(self.conn, "style")}
         self.assertEqual((used["LL"], used["TT"]), (2, 0))
-        self.assertEqual({r["code"]: r["used"] for r in catalog.listing(self.conn, "pot_type")}["BT"], 1)
 
     def test_page_and_form(self):
         r = self.client.get("/danh-muc")
         self.assertEqual(r.status_code, 200)
-        for text in ("Kiểu trồng", "Loại chậu", "Leo lũa", "Bát Tràng"):
+        for text in ("Kiểu trồng", "Leo lũa"):
             self.assertIn(text, r.text)
+        self.assertNotIn("Loại chậu", r.text)                                             # pot types are gone
         ok = self.client.post("/danh-muc", data={"kind": "style", "code": ["TT"], "name": ["Truyền thống"], "active": ["TT"],
                                                  "new_code": "xx", "new_name": "Kiểu mới"}, follow_redirects=False)
         self.assertEqual((ok.status_code, ok.headers["location"]), (303, "/danh-muc?saved=style"))
@@ -148,13 +145,11 @@ class Catalog(WebCase):
         self.assertIn('value="Trùng"', bad.text)                                          # typed value kept
         self.assertEqual(self.client.post("/danh-muc", data={"kind": "nope"}).status_code, 404)
 
-    def test_edit_page_keeps_a_pot_type_that_is_no_longer_active(self):
-        pid, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "TC", pot_type="NH")
-        catalog.save(self.conn, "pot_type", [("NH", "Nhựa", False)])
-        page = self.client.get(f"/p/{pid}/sua").text
-        self.assertIn("(không còn dùng)", page)
-        self.client.post(f"/p/{pid}/sua", data={"pot_type": "NH", "photo_id": []}, follow_redirects=False)
-        self.assertEqual(self.conn.execute("SELECT pot_type FROM product WHERE id = ?", (pid,)).fetchone()[0], "NH")
+    def test_pot_columns_are_dropped(self):
+        cols = [r[1] for r in self.conn.execute("PRAGMA table_info(product)")]
+        self.assertNotIn("pot_type", cols)
+        self.assertNotIn("pot_price", cols)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM category WHERE kind = 'pot_type'").fetchone()[0], 0)
 
 
 def search_styles(conn):

@@ -2,6 +2,15 @@
   const $ = (s, r = document) => r.querySelector(s);
   const say = text => { const m = $('#msg'); if (m) m.textContent = text; };
 
+  // Filters: a column that is always open on a wide screen, behind the "Bộ lọc" button on a narrow one.
+  const wide = matchMedia('(min-width: 960px)'), side = $('details.side');
+  if (side) {
+    if (wide.matches) side.open = true;
+    wide.addEventListener('change', () => { side.open = wide.matches; });
+  }
+  // /bang: the column applies a choice at once, like the lookup page (on a phone the "Tìm" button does it)
+  $('#tf')?.addEventListener('change', e => { if (wide.matches && e.target.name !== 'q') e.currentTarget.requestSubmit(); });
+
   // "Gửi loạt" selection. Kept in this browser only (no login), so it survives searching and moving between pages.
   const PICK_KEY = 'kho.picked';
   const picked = () => { try { return JSON.parse(localStorage.getItem(PICK_KEY)) || []; } catch { return []; } };
@@ -26,7 +35,7 @@
     savePicked(ids); refreshPicks();
   });
   document.addEventListener('click', e => {
-    document.querySelectorAll('.navmore[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });   // menu closes on outside tap
+    document.querySelectorAll(wide.matches ? '.navmore[open]' : '.navmore[open], #more[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });   // menu closes on outside tap
     if (e.target.closest('[data-pickmode]')) { document.body.classList.toggle('picking'); return; }
     if (e.target.closest('[data-unpick-all]')) {
       savePicked([]); refreshPicks();
@@ -47,6 +56,11 @@
   }
   refreshPicks();
 
+  document.addEventListener('keydown', e => {
+    const d = e.key === 'Escape' && !wide.matches && $('#more[open]');
+    if (d) { d.open = false; $('summary', d).focus(); }
+  });
+
   // Live search: refetch the page and swap #results (the form still works without JS).
   const form = $('#search');
   if (form) {
@@ -60,21 +74,46 @@
         $('#results').innerHTML = doc.querySelector('#results').innerHTML;
         const n = doc.querySelector('#fcount'), fc = $('#fcount');                // the filter count sits outside #results
         if (n && fc) { fc.textContent = n.textContent; fc.hidden = n.hidden; }
+        // the filter buttons sit outside #results too: new counts, choices that now give 0 gone; keep focus on the button
+        const a = document.activeElement, keep = a?.closest?.('[data-facet]') ? [a.name, a.value] : null;
+        for (const fs of doc.querySelectorAll('[data-facet]')) {
+          const cur = document.getElementById(fs.id);
+          if (cur) { cur.innerHTML = fs.innerHTML; cur.hidden = fs.hidden; }
+        }
+        if (keep) form.querySelector(`[data-facet] input[name="${keep[0]}"][value="${CSS.escape(keep[1])}"]`)?.focus();
         history.replaceState(null, '', url);
         refreshPicks();
         $('#results').removeAttribute('aria-busy');
       }).catch(e => { if (e.name !== 'AbortError') form.submit(); });
     };
-    form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); });
+    form.addEventListener('input', e => {
+      const el = e.target;
+      // buttons under the search box: one choice per row (clicking the chosen one again clears it)
+      if (el.checked && el.closest('[data-single]')) {
+        for (const o of el.closest('[data-single]').querySelectorAll('input')) if (o !== el) o.checked = false;
+        const typed = { gia: ['gia_so', 'pmin', 'pmax'], cay: ['cay_so', 'cay_tu', 'cay_den'] }[el.name] || [];
+        for (const n of typed) form.elements[n].value = '';
+      }
+      clearTimeout(timer); timer = setTimeout(run, 250);
+    });
     form.addEventListener('submit', e => { e.preventDefault(); run(); });
+    // prices typed in thousands: 1500 -> 1.500, once the box is left (while typing it would eat the dot of '1.5tr')
+    form.addEventListener('change', e => {
+      const el = e.target;
+      if (el.matches('[data-money]') && /^\d+$/.test(el.value)) el.value = Number(el.value).toLocaleString('de-DE');
+    });
     // a filter chip (or "bỏ hết lọc") clears that filter in the form and searches again (the link works without JS)
     document.addEventListener('click', e => {
+      const m = e.target.closest('[data-mau]');                  // a colour suggestion fills the colour box
+      if (m) { form.mau.value = m.dataset.mau; form.mau.dispatchEvent(new Event('input', { bubbles: true })); return; }
       const c = e.target.closest('[data-clear]');
       if (!c) return;
       e.preventDefault();
-      for (const el of form.elements) {
-        if (!el.name || el.name === 'q' || el.name === 'sort' || (c.dataset.clear !== '*' && el.name !== c.dataset.clear)) continue;
-        if (el.type === 'checkbox') el.checked = false; else el.value = '';
+      for (const el of [...form.elements]) {
+        if (!el.name || el.name === 'q' || el.name === 'sort') continue;
+        if (c.dataset.clear !== '*' && (!c.dataset.clear.split(' ').includes(el.name) || (c.dataset.value && el.value !== c.dataset.value))) continue;
+        if (el.type === 'hidden') el.remove();
+        else if (el.type === 'checkbox' || el.type === 'radio') el.checked = el.type === 'radio' && el.value === ''; else el.value = '';
       }
       run();
     });

@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import db, images, search
+from app import db, images, search, settings
 from app.main import create_app
 
 
@@ -22,13 +22,13 @@ class Lookup(unittest.TestCase):
         conn = db.connect(self.db_path)
         db.migrate(conn)
         # A: V3 x3, leo lũa, one sendable photo + one internal-only photo
-        self.a, self.code_a = db.create_arrangement(conn, [("V3", 1, 3)], "LL", pot_type="GS", pot_price=1500000)
+        self.a, self.code_a = db.create_arrangement(conn, [("V3", 1, 3)], "LL")
         images.add_photo(conn, self.a, jpg, self.photos)
         images.add_photo(conn, self.a, jpg, self.photos, shareable=0, postable=0)
         # B: mix, tiểu cảnh, no price, no photo
         self.b, self.code_b = db.create_arrangement(conn, [("V3", 1, 5), ("A33", 2, 4)], "TC")
         # C: hidden
-        self.c, self.code_c = db.create_arrangement(conn, [("HPT", 1, 9)], "TT", pot_price=500000)
+        self.c, self.code_c = db.create_arrangement(conn, [("HPT", 1, 9)], "TT")
         conn.execute("UPDATE product SET hidden = 1 WHERE id = ?", (self.c,))
         conn.close()
         self.client = TestClient(create_app(self.db_path, self.photos))
@@ -52,20 +52,22 @@ class Lookup(unittest.TestCase):
         self.assertEqual(codes(q="leo lũa"), [self.code_a])          # style name
         self.assertEqual(codes(style="TC"), [self.code_b])
         self.assertEqual(codes(flower="V3"), [self.code_a, self.code_b])
-        self.assertEqual(codes(pot="GS"), [self.code_a])
-        self.assertEqual(codes(pmin="1.000.000"), [self.code_a])     # pot-price filter skips items without a pot price
-        self.assertEqual(codes(pmax="1000000"), [])
+        c = db.connect(self.db_path); settings.put(c, "price_formula", "gia_kieu * so_canh")    # flower price: A 3 x 400k, B (TC) none
+        c.execute("UPDATE category SET price = 400000 WHERE kind = 'style' AND code = 'LL'"); c.commit(); c.close()
+        self.assertEqual(codes(pmin="1.000"), [self.code_a])         # in thousands; reference-price filter skips items without a price
+        self.assertEqual(codes(pmax="1000"), [])
         self.assertIn("Không có mẫu nào khớp", self.client.get("/", params={"q": "zzz"}).text)
         self.assertEqual(self.client.get("/", params={"q": "%"}).text.count('class="card"'), 0)   # LIKE wildcards escaped
 
     def test_detail_shows_prices_and_hides_internal_photo(self):
         r = self.client.get(f"/p/{self.a}")
         self.assertEqual(r.status_code, 200)
-        self.assertIn("Lan leo lũa – V3 ×3 – chậu Gốm sứ khác", r.text)
-        self.assertIn("<dt>Giá chậu</dt><dd>1.500.000 đ</dd>", r.text)
+        self.assertIn("Lan leo lũa – V3 ×3", r.text)
+        self.assertNotIn("Gốm sứ", r.text)                                 # pot hidden
+        self.assertNotIn("Giá chậu", r.text)
         self.assertIn(f"/img/{self.code_a}_1", r.text)
         self.assertNotIn(f"/img/{self.code_a}_2", r.text)           # internal-only photo not listed
-        self.assertIn("<dt>Giá chậu hoa tham khảo</dt><dd>—</dd>", self.client.get(f"/p/{self.b}").text)   # no pot price, no style price
+        self.assertIn("<dt>Giá hoa tham khảo</dt><dd>—</dd>", self.client.get(f"/p/{self.b}").text)   # no style price
         self.assertEqual(self.client.get(f"/p/{self.c}").status_code, 404)   # hidden
         self.assertEqual(self.client.get("/p/9999").status_code, 404)
 
@@ -81,7 +83,7 @@ class Lookup(unittest.TestCase):
         conn = db.connect(self.db_path)
         self.addCleanup(conn.close)
         d = search.detail(conn, self.a)
-        self.assertEqual(d["text"], f"Lan leo lũa – V3 ×3 – chậu Gốm sứ khác\nMã: {self.code_a}")
+        self.assertEqual(d["text"], f"Lan leo lũa – V3 ×3\nMã: {self.code_a}")
         self.assertEqual((d["plants"], d["spikes"]), (3, 3))
 
 

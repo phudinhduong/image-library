@@ -40,7 +40,7 @@
       $('#styleerr').hidden = true;
       form.dispatchEvent(new Event('input'));
     });
-    syncChoice('style'); syncChoice('pot_type');
+    syncChoice('style');
     // A flower code that is not in the list yet is allowed (new flower) but is probably a typo: warn, never block.
     const known = new Set([...document.querySelectorAll('#flowerlist option')].map(o => o.value.toUpperCase()));
     rows.addEventListener('focusout', e => {
@@ -104,10 +104,6 @@
         if (!/^[1-9]\d*$/.test(plants)) flag(n, code ? 'Nhập số cây của ' + code.toUpperCase() : 'Nhập số cây');
       }
       if (!any) flag(rows.querySelector('[name=flower_code]'), 'Nhập ít nhất một loại hoa');
-      for (const [name, label] of [['pot_price', 'Giá chậu']]) {
-        const el = form.elements[name];
-        if (el && el.value.trim() && !/^[\d.,\s]+(đ|vnđ|vnd|₫)?$/i.test(el.value.trim())) flag(el, label + ' chỉ gồm chữ số');
-      }
       if (bad.length) {                                      // in "Gõ 1 dòng" the boxes are hidden: point at the line instead
         e.preventDefault();
         if (bad[0].closest('[hidden]')) {
@@ -119,7 +115,7 @@
       }
       const files = $('#photos').files;
       if (!$('#previews').children.length && !form.elements.copy_photos?.checked && !confirm('Chưa có ảnh nào. Vẫn lưu mẫu?')) { e.preventDefault(); return; }
-      try { localStorage.setItem('kho.lastMaker', form.elements.maker.value); localStorage.setItem('kho.lastPot', form.elements.pot_type.value); } catch { /* private mode */ }
+      try { localStorage.setItem('kho.lastMaker', form.elements.maker.value); } catch { /* private mode */ }
       saving = true;                                         // lock: a second click would issue a second code
       const btn = $('#savebtn'), mb = [...files].reduce((t, f) => t + f.size, 0) / 1048576;
       btn.disabled = true;
@@ -185,10 +181,9 @@
     try { stored = localStorage.getItem('addMode'); } catch {}
     const prefilled = form.elements.style.value || [...form.querySelectorAll('[name=flower_code]')].some(i => i.value);
     setMode(prefilled ? 'manual' : stored || 'quick');
-    if (!prefilled) try {                                        // a batch is usually from one maker and one kind of pot: start from the last ones
-      const m = localStorage.getItem('kho.lastMaker'), p = localStorage.getItem('kho.lastPot');
+    if (!prefilled) try {                                        // a batch is usually from one maker: start from the last one
+      const m = localStorage.getItem('kho.lastMaker');
       if (m && !form.elements.maker.value) form.elements.maker.value = m;
-      if (p) form.querySelector(`[data-choice=pot_type] [data-v="${p}"]`)?.click();
     } catch { /* private mode */ }        // a returned or copied form is shown in the boxes
     form.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
       setMode(b.dataset.mode);
@@ -220,8 +215,7 @@
       form.elements.style.value = j.style || ''; pressed('style');
       form.querySelectorAll('[name=extra]').forEach(b => { b.checked = j.extras.includes(b.value); });
       const set = (name, v) => { if (v != null && v !== '') form.elements[name].value = v; };
-      set('maker', j.maker); set('pot_type', j.pot_type); pressed('pot_type');
-      if (form.elements.pot_price) set('pot_price', j.pot_price?.toLocaleString('vi-VN'));
+      set('maker', j.maker);
       set('note', j.note);
       if (j.internal) { quickInternal = true; setInternal(true); }
       form.dispatchEvent(new Event('input'));
@@ -241,8 +235,7 @@
       list(msg, j.errors); list(warn, j.warnings);
       const parts = [
         ...j.flowers.map(([c, sp, n]) => ['Hoa', `${c} ×${n} cây, ${sp} vòi`]),
-        ['Kiểu', label('style', j.style)], ['Giá thêm', j.extra_names.join(', ')], ['Thợ', label('maker', j.maker)], ['Chậu', label('pot_type', j.pot_type)],
-        ['Giá chậu', j.pot_price == null ? '' : j.pot_price.toLocaleString('vi-VN') + 'đ'],
+        ['Kiểu', label('style', j.style)], ['Giá thêm', j.extra_names.join(', ')], ['Thợ', label('maker', j.maker)],
         ['Ghi chú', j.note], ['Ảnh', j.internal ? 'chỉ nội bộ' : '']].filter(([, v]) => v);
       chips.replaceChildren(...parts.map(() => Object.assign(document.createElement('span'), { className: 'chip', innerHTML: '<b></b> <i></i>' })));
       parts.forEach(([k, v], i) => { chips.children[i].firstChild.textContent = k; chips.children[i].lastChild.textContent = v; });

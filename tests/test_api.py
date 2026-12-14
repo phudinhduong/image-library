@@ -25,14 +25,13 @@ class Base(unittest.TestCase):
         src = root / "a.jpg"
         Image.new("RGB", (600, 800), "#1432c8").save(src)
         # A: visible, two photos (second internal), prices
-        self.a, self.code_a = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_type="GS",
-                                                    pot_price=1500000, note="chậu sóng")
+        self.a, self.code_a = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", note="chậu sóng")
         images.add_photo(self.conn, self.a, src, self.photos)
         images.add_photo(self.conn, self.a, src, self.photos, shareable=0, postable=0)
         # B: mixed flowers with a 2-spike line, no photo, no price
         self.b, self.code_b = db.create_arrangement(self.conn, [("V3", 1, 5), ("A33", 2, 4)], "TC")
         # C: hidden, one photo
-        self.c, self.code_c = db.create_arrangement(self.conn, [("HPT", 1, 2)], "TT", pot_price=500000)
+        self.c, self.code_c = db.create_arrangement(self.conn, [("HPT", 1, 2)], "TT")
         images.add_photo(self.conn, self.c, src, self.photos)
         db.set_hidden(self.conn, self.c)
 

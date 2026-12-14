@@ -83,24 +83,12 @@
 
     <fieldset>
       <legend>Thông tin <span class="opt">có thể sửa</span></legend>
-      <div class="grp"><span class="lbl">Loại chậu</span>
-        <input type="hidden" name="pot_type" value="{{ f.pot }}">
-        <div class="choice" data-choice="pot_type" data-optional role="group" aria-label="Loại chậu">
-          {% for code, name in opts.pot_types %}<button type="button" data-v="{{ code }}" aria-pressed="{{ 'true' if f.pot == code else 'false' }}">{{ name }}</button>{% endfor %}
-          {% if f.pot and f.pot not in (opts.pot_types | map(attribute=0) | list) %}<button type="button" data-v="{{ f.pot }}" aria-pressed="true">{{ v.pot_name or f.pot }} (không còn dùng)</button>{% endif %}
-        </div>
-      </div>
-
       <label>Thợ làm
         <select name="maker">
           <option value="">Chưa ghi</option>
           {% for code, name in opts.makers %}<option value="{{ code }}" {% if f.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
         </select>
       </label>
-
-      {% if admin %}<label><span>Giá chậu (đ)</span>
-        <input name="pot_price" value="{{ f.pot_price }}" inputmode="numeric" data-money></label>
-      {% else %}<p class="hint">Giá chậu: {{ f.pot_price or '—' }} (chỉ admin sửa giá)</p>{% endif %}
 
       <label><span>Ghi chú</span>
         <textarea name="note" rows="2">{{ f.note }}</textarea></label>

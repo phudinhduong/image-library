@@ -1,30 +1,25 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Bảng nội bộ · Kho ảnh chậu lan{% endblock %}
 {% block body %}
 <main class="tablepage">
   <h1>Bảng nội bộ</h1>
   <form id="tf" method="get" action="/bang" autocomplete="off">
     <input type="hidden" name="sort" value="{{ sort }}">
-    <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, mã hoa, màu, thợ, ghi chú…" aria-label="Tìm kiếm">
-    <details class="filters" {% if active_filters %}open{% endif %}>
+    <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, mã hoa, màu, ghi chú…" aria-label="Tìm kiếm">
+    <details class="filters side" {% if active_filters %}open{% endif %}>
       <summary>Bộ lọc{% if active_filters %} ({{ active_filters }}){% endif %}</summary>
       <div class="filter-grid">
+        <div class="panelfoot"><strong class="ptitle">Bộ lọc</strong><a class="reset" href="/bang">Xóa lọc</a><button type="button" class="ghostbtn smallbtn foldbtn" onclick="this.closest('details').open = false" aria-label="Thu gọn bộ lọc" title="Thu gọn bộ lọc">«</button></div>
         <label>Kiểu trồng<select name="style"><option value="">Tất cả</option>
           {% for code, name in opts.styles %}<option value="{{ code }}" {% if f.style == code %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
         <label>Mã hoa<select name="flower"><option value="">Tất cả</option>
           {% for code in opts.flowers %}<option value="{{ code }}" {% if f.flower == code %}selected{% endif %}>{{ code }}</option>{% endfor %}</select></label>
         <label>Màu hoa<select name="color"><option value="">Tất cả</option>
           {% for c in opts.colors %}<option value="{{ c }}" {% if f.color == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
-        <label>Loại chậu<select name="pot"><option value="">Tất cả</option>
-          {% for code, name in opts.pot_types %}<option value="{{ code }}" {% if f.pot == code %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-        <label>Thợ làm<select name="maker"><option value="">Tất cả</option>
-          {% for code, name in opts.makers %}<option value="{{ code }}" {% if f.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
         <label>Thẻ<select name="tag"><option value="">Tất cả</option>
           {% for code, name in opts.tags %}<option value="{{ code }}" {% if f.tag == code %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-        <label>Giá chậu từ (đ)<input name="pmin" inputmode="numeric" value="{{ f.pmin }}"></label>
-        <label>Giá chậu đến (đ)<input name="pmax" inputmode="numeric" value="{{ f.pmax }}"></label>
-        <label>Số cây<input name="plants" inputmode="numeric" value="{{ f.plants }}" placeholder="bất kỳ"></label>
-        <label>Số vòi<input name="spikes" inputmode="numeric" value="{{ f.spikes }}" placeholder="bất kỳ"></label>
+        <label>Số cành/cây/vòi<input name="spikes" inputmode="numeric" value="{{ f.spikes }}" placeholder="bất kỳ"></label>
         <label>Tạo từ ngày<input type="date" name="dfrom" value="{{ f.dfrom }}"></label>
         <label>Tạo đến ngày<input type="date" name="dto" value="{{ f.dto }}"></label>
         <label>Ảnh<select name="photo"><option value="">Tất cả</option>
@@ -34,13 +29,13 @@
           <option value="">Đang bán</option>
           <option value="hidden" {% if f.status == 'hidden' %}selected{% endif %}>Đã ẩn</option>
           <option value="all" {% if f.status == 'all' %}selected{% endif %}>Tất cả</option></select></label>
-        <a class="reset" href="/bang">Xóa lọc</a>
       </div>
     </details>
-    <button type="submit" class="primary">Tìm</button>
+    <button type="submit" class="ghostbtn">Tìm</button>
+    <a class="btn newbtn" href="/them" aria-label="Thêm mẫu mới">{{ icon('plus', 18) }}<span>Thêm mẫu</span></a>
   </form>
 
-  <div class="count">Tìm thấy {{ total }} mẫu · {{ plants }} cây
+  <div class="count">Tìm thấy {{ total }} mẫu
     <details class="colpick" id="colpick"><summary>Cột</summary>
       <div>{% for key, title, sortable, on in cols %}
         <label class="check"><input type="checkbox" data-col="{{ key }}" {% if on %}checked{% endif %}> {{ title }}</label>{% endfor %}</div>
@@ -49,7 +44,7 @@
     {% if admin %}<a class="btn ghost smallbtn" href="{{ csv_link }}">Xuất CSV</a>{% endif %}
   </div>
 
-  <p id="cellmsg" role="status">Bấm vào ô {% if admin %}giá chậu hoặc {% endif %}ghi chú rồi Enter để sửa. Mũi tên để di chuyển, Esc để hủy.</p>
+  <p id="cellmsg" role="status">Bấm vào ô ghi chú rồi Enter để sửa. Mũi tên để di chuyển, Esc để hủy.</p>
   <div class="tablewrap">
   <table class="bang" id="bang">
     <thead><tr>
@@ -65,20 +60,15 @@
         <td class="pickcol">{% if not r.hidden %}<input type="checkbox" data-pick="{{ r.id }}" aria-label="Chọn {{ r.code }}">{% endif %}</td>
         <td class="editcol"><button type="button" class="ghostbtn smallbtn" data-edit="{{ r.id }}" data-code="{{ r.code }}">✎ Sửa</button></td>
         {% for key, title, sortable, on in cols %}
-        {%- set raw = r.pot_price if key == 'pot_price' else r.note if key == 'note' else none -%}
-        <td data-col="{{ key }}" data-label="{{ title }}"{% if not on %} hidden{% endif %}{% if (key == 'note' or (key == 'pot_price' and admin)) and not r.hidden %} class="edit" tabindex="0" data-pid="{{ r.id }}" data-raw="{{ raw if raw is not none else '' }}" title="Enter để sửa"{% endif %}>
+        {%- set raw = r.note if key == 'note' else none -%}
+        <td data-col="{{ key }}" data-label="{{ title }}"{% if not on %} hidden{% endif %}{% if key == 'note' and not r.hidden %} class="edit" tabindex="0" data-pid="{{ r.id }}" data-raw="{{ raw if raw is not none else '' }}" title="Enter để sửa"{% endif %}>
           {%- if key == 'code' %}<a href="/p/{{ r.id }}{% if r.hidden %}/sua{% endif %}">{{ r.code }}</a>
           {%- elif key == 'thumb' %}{% if r.photo %}<img class="rowthumb" src="/img/{{ r.photo }}?size=thumb" data-full="/img/{{ r.photo }}" alt="{{ r.code }}" loading="lazy" title="Bấm để xem ảnh lớn">{% endif %}
           {%- elif key == 'flower' %}{% for t, p, c in r.flowers %}{{ t }} ×{{ p }}{% if c %} ({{ c }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
           {%- elif key == 'color' %}{% set cs = [] %}{% for t, p, c in r.flowers %}{% if c and c not in cs %}{% set _ = cs.append(c) %}{% endif %}{% endfor %}{{ cs | join(', ') }}
-          {%- elif key == 'plants' %}{{ r.plants }}
           {%- elif key == 'spikes' %}{{ r.spikes }}
           {%- elif key == 'style' %}{{ r.style }}
-          {%- elif key == 'pot' %}{{ r.pot }}
-          {%- elif key == 'maker' %}{{ r.maker }}
           {%- elif key == 'ref' %}{{ money(r.ref) }}
-          {%- elif key == 'ref_total' %}{{ money(r.ref_total) }}
-          {%- elif key == 'pot_price' %}{{ ('{:,}'.format(r.pot_price)).replace(',', '.') if r.pot_price is not none else '' }}
           {%- elif key == 'photos' %}{% if r.photos %}{{ r.photos }}{% else %}<span class="bad">0</span>{% endif %}
           {%- elif key == 'tags' %}{{ r.tags | join(', ') }}
           {%- elif key == 'note' %}<span class="note" title="{{ r.note }}">{{ r.note | truncate(40) }}</span>
@@ -89,7 +79,7 @@
         {% endfor %}
       </tr>
       {% else %}
-      <tr><td colspan="{{ cols | length + 1 }}" class="empty">Không có mẫu nào khớp.</td></tr>
+      <tr><td colspan="{{ cols | length + 2 }}" class="empty">Không có mẫu nào khớp.</td></tr>
       {% endfor %}
     </tbody>
   </table>

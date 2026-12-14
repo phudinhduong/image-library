@@ -6,6 +6,7 @@ Env:  KHO_DB (default data/kho.db), KHO_PHOTOS (default photos), KHO_HOST (defau
 import ipaddress
 import mimetypes
 import os
+import re
 import socket
 import tempfile
 from pathlib import Path
@@ -23,16 +24,49 @@ from app import api, auth, batch, catalog, db, entry, images, layout, loose, pri
 HERE = Path(__file__).parent
 mimetypes.add_type("font/woff2", ".woff2")                 # Windows may not know it; the self-hosted font needs the right type
 # /bang columns: (key, title, sortable, shown at first)
-TABLE_COLS = [("code", "Mã", True, True), ("thumb", "Ảnh", False, False), ("flower", "Hoa", True, True), ("color", "Màu", True, True), ("plants", "Số cây", True, True),
-              ("spikes", "Số vòi", True, False), ("style", "Kiểu trồng", True, True), ("pot", "Loại chậu", True, True),
-              ("maker", "Thợ làm", True, True), ("ref", "Giá hoa tham khảo", False, True), ("pot_price", "Giá chậu", True, True), ("ref_total", "Giá chậu hoa tham khảo", False, True),
+TABLE_COLS = [("code", "Mã", True, True), ("thumb", "Ảnh", False, False), ("flower", "Hoa", True, True), ("color", "Màu", True, True),
+              ("spikes", "Số cành/cây/vòi", True, True), ("style", "Kiểu trồng", True, True),
+              ("ref", "Giá hoa tham khảo", False, True),   # same price as the home page; maker and bầu hidden
               ("photos", "Số ảnh", True, True), ("tags", "Thẻ", False, False), ("note", "Ghi chú", False, True),
               ("created", "Ngày tạo", True, True), ("updated", "Ngày sửa", True, False), ("hidden", "Trạng thái", True, False)]
 
 
 # lookup page: the active filters shown as removable chips, in this order
-FILTER_TITLES = [("style", "Kiểu"), ("flower", "Hoa"), ("color", "Màu"), ("pot", "Chậu"), ("maker", "Thợ"), ("tag", "Thẻ"),
-                 ("pmin", "Giá từ"), ("pmax", "Giá đến"), ("plants", "Số cây"), ("spikes", "Số vòi"), ("hidden", "Cả mẫu đã ẩn")]
+FILTER_TITLES = [("style", "Kiểu"), ("flower", "Hoa"), ("maker", "Thợ"), ("tag", "Thẻ"),
+                 ("extra", "Điều chỉnh")]
+
+
+# Preset choices on the home page: value 'low-high' (either side may be empty) -> button text.
+PRICE_PRESETS = [("-1000000", "Dưới 1tr"), ("1000000-2000000", "1–2tr"), ("2000000-3000000", "2–3tr"),
+                 ("3000000-5000000", "3–5tr"), ("5000000-", "Trên 5tr")]
+COUNT_PRESETS = [("1-5", "1–5"), ("6-10", "6–10"), ("11-20", "11–20"), ("21-", "Trên 20")]
+
+
+def _span(text):
+    """'1000000-2000000' -> (1000000, 2000000); '21-' -> (21, None); anything else -> (None, None)."""
+    lo, sep, hi = (text or "").partition("-")
+    return (_int(lo) if lo else None, _int(hi) if hi else None) if sep else (None, None)
+
+
+def _k(s):
+    """A price typed in thousands, for speed: '500' or '500k' -> 500000, '1.500' -> 1500000, '1tr' / '1,5tr' -> 1000000 / 1500000.
+    None if empty or not a price."""
+    t = db.fold(s).replace(" ", "")
+    if m := re.fullmatch(r"([\d.,]+)(?:k|nghin|ngan)?", t):
+        digits = re.sub(r"\D", "", m[1])
+        return int(digits) * 1000 if digits else None
+    if m := re.fullmatch(r"(\d+(?:[.,]\d+)?)(?:tr|trieu|cu)", t):
+        return round(float(m[1].replace(",", ".")) * 1_000_000)
+    return None
+
+
+def _count(exact, low, high, preset):
+    """(min, max) of a count filter: the exact number, else the typed from-to, else the button under the search box."""
+    if _int(exact) is not None:
+        return _int(exact), _int(exact)
+    if _int(low) is not None or _int(high) is not None:
+        return _int(low), _int(high)
+    return _span(preset)
 
 
 def _int(s):
@@ -268,9 +302,9 @@ def create_app(db_path=None, photos_root=None):
         for r in conn.execute("SELECT id FROM product WHERE hidden = 0 ORDER BY id DESC LIMIT 6"):
             f = search.facts(conn, [r[0]])[r[0]]
             rr = f["row"]
-            rows.append({"code": rr["code"], "style": rr["style_name"] or "", "pot_price": rr["pot_price"],
+            rows.append({"code": rr["code"], "style": rr["style_name"] or "",
                          "style_price": rr["style_price"], "plants": f["plants"], "spikes": f["spikes"],
-                         "result": f["ref_price"], "flower": f["flower_price"]})
+                         "flower": f["flower_price"]})
         return templates.TemplateResponse(request, "formula.html", {
             "formula": formula, "error": error, "saved": saved, "rows": rows, "vars": pricing.VARS, "money": pricing.money,
             "styles": [dict(x) for x in conn.execute("SELECT code, name, price FROM category WHERE kind = 'style' AND active = 1 ORDER BY sort_order")]},
@@ -298,23 +332,55 @@ def create_app(db_path=None, photos_root=None):
         return {"ok": True}
 
     @app.get("/")
-    def home(request: Request, q: str = "", style: str = "", flower: str = "", pot: str = "",
-             pmin: str = "", pmax: str = "", hidden: str = "", sort: str = "", tag: str = "",
-             plants: str = "", spikes: str = "", maker: str = "", color: str = "", page: int = Query(1, ge=1), conn=Depends(get_conn)):
-        items, total = search.search(conn, q=q, style=style, flower=flower, pot_type=pot, price_min=_int(pmin),
-                                     price_max=_int(pmax), page=page, show_hidden=bool(hidden), sort=sort, tag=tag,
-                                     plants=_int(plants), spikes=_int(spikes), maker=maker, color=color)
-        params = {"q": q, "style": style, "flower": flower, "pot": pot, "pmin": pmin, "pmax": pmax, "hidden": hidden,
-                  "tag": tag, "plants": plants, "spikes": spikes, "maker": maker, "color": color}
-        opts = search.filter_options(conn)
-        names = {"style": dict(opts["styles"]), "pot": dict(opts["pot_types"]), "maker": dict(opts["makers"]), "tag": dict(opts["tags"])}
-        chips = [{"key": k, "text": title if k == "hidden" else f"{title}: {names.get(k, {}).get(params[k], params[k])}",
-                  "url": str(request.url.remove_query_params([k, "page"]))}
-                 for k, title in FILTER_TITLES if params[k]]
+    def home(request: Request, q: str = "", style: list[str] = Query([]), flower: list[str] = Query([]),
+             maker: list[str] = Query([]), color: list[str] = Query([]), tag: list[str] = Query([]), extra: list[str] = Query([]),
+             mau: str = "", gia: str = "", gia_so: str = "", pmin: str = "", pmax: str = "",
+             cay: str = "", cay_so: str = "", cay_tu: str = "", cay_den: str = "",
+             plants: str = "", spikes: str = "", noprice: str = "", hidden: str = "",
+             sort: str = "", page: int = Query(1, ge=1), conn=Depends(get_conn)):
+        cay_so = cay_so or spikes                                               # old links: ?plants=5&spikes=10
+        # typed values win over the buttons under the search box: an exact number first, then from-to, then the button
+        about = _k(gia_so)
+        lo, hi = ((round(about * 0.9), round(about * 1.1)) if about is not None
+                  else (_k(pmin), _k(pmax)) if _k(pmin) is not None or _k(pmax) is not None else _span(gia))
+        bau = _int(plants)
+        c_lo, c_hi = _count(cay_so, cay_tu, cay_den, cay)
+        sort = sort if sort in search.SORTS else ""
+        mau = mau.strip()
+        filters = dict(q=q, style=style, flower=flower, maker=maker, color=color + ([mau] if mau else []), tag=tag, extra=extra,
+                       ref_min=lo, ref_max=hi, plants=bau, spikes_min=c_lo, spikes_max=c_hi,
+                       no_price=bool(noprice), show_hidden=bool(hidden))
+        items, total = search.search(conn, page=page, sort=sort, **filters)
+        fac = search.facets(conn, **filters)
+        f = {"q": q, "mau": mau, "gia": gia, "gia_so": gia_so, "pmin": pmin, "pmax": pmax,
+             "cay": cay, "cay_so": cay_so, "cay_tu": cay_tu, "cay_den": cay_den, "noprice": noprice, "hidden": hidden}
+        # one chip per chosen value (it removes only that value) and per other filter
+        chips = []
+        def chip(k, value, text):
+            rest = [(a, b) for a, b in request.query_params.multi_items() if (a, b) != (k, value) and a != "page"]
+            chips.append({"key": k, "value": value, "text": text, "url": "/?" + urlencode(rest)})
+        for k, title in FILTER_TITLES:
+            for value, label, _, on in fac.get(k, []):
+                if on:
+                    chip(k, value, f"{title}: {label}")
+        for k, title, values in (("flower", "Hoa", flower), ("color", "Màu", color)):      # no box any more, old links still filter
+            for v in values:
+                chip(k, v, f"{title}: {v}")
+        for names, text in ((("gia", "gia_so", "pmin", "pmax"), [f"giá khoảng {pricing.money(about)}"] if about is not None else search.price_text(lo, hi)),
+                            (("plants",), search._span(bau, bau, "bầu")),
+                            (("cay", "cay_so", "cay_tu", "cay_den", "spikes"), search._span(c_lo, c_hi, "cành/cây/vòi")),
+                            (("mau",), [f"màu: {mau}"] if mau else []),
+                            (("noprice",), ["Chưa có giá"] if noprice else []),
+                            (("hidden",), ["Cả mẫu đã ẩn"] if hidden else [])):
+            if text:
+                chips.append({"key": " ".join(names), "value": "", "text": text[0][0].upper() + text[0][1:],
+                              "url": str(request.url.remove_query_params([*names, "page"]))})
         return templates.TemplateResponse(request, "list.html", {
-            "items": items, "total": total, "f": params, "opts": opts, "chips": chips,
+            "items": items, "total": total, "f": f, "fac": fac, "chips": chips, "sorts": search.SORT_NAMES,
+            "price_presets": PRICE_PRESETS, "count_presets": COUNT_PRESETS,
             "more": page * search.PAGE_SIZE < total, "next_page": page + 1,
-            "sort": sort, "active_filters": len(chips)})
+            "sort": sort, "active_filters": len(chips), "understood": search.understood(search.parse_query(q)),
+            "suggestion": search.suggest(conn, q) if q and not total else None})
 
     @app.get("/p/{product_id}")
     def product(request: Request, product_id: int, moi: int = 0, conn=Depends(get_conn)):
@@ -377,12 +443,12 @@ def create_app(db_path=None, photos_root=None):
     def add_form(request: Request, from_: int = Query(0, alias="from"), same: int = 0, conn=Depends(get_conn)):
         """Blank form, or prefilled from an existing product ("new version": a changed flower or plant count
         needs a new code, so the old product is copied into a new one)."""
-        form = {"style": "", "pot": "", "maker": "", "flowers": [("", "1", "")], "pot_price": "", "note": "", "from_id": 0}
+        form = {"style": "", "maker": "", "flowers": [("", "1", "")], "note": "", "from_id": 0}
         if from_:
             v = search.edit_view(conn, from_)
             if v is None:
                 raise HTTPException(404, "Không tìm thấy sản phẩm")
-            form.update(style=v["style"] or "", pot=v["pot_type"], maker=v["maker"], pot_price=_money(v["pot_price"]), note=v["note"], extras=v["extras"],
+            form.update(style=v["style"] or "", maker=v["maker"], note=v["note"], extras=v["extras"],
                         flowers=[(f["code"], str(f["spikes"]), str(f["plants"])) for f in v["flowers"]],
                         from_id=from_, from_code=v["code"], from_photos=len(v["photos"]),
                         hide_old=not same, copy_photos=bool(v["photos"]) and not same)
@@ -405,7 +471,7 @@ def create_app(db_path=None, photos_root=None):
     @app.post("/them/doc-nhanh")
     def quick_read(request: Request, text: str = Form(""), conn=Depends(get_conn)):
         """The quick-entry line read into form values (nothing is saved)."""
-        return quick.parse(conn, text, allow_price=is_admin(request))
+        return quick.parse(conn, text)
 
     stash = photos_root / "_tmp"                             # photos uploaded while choosing, not saved yet
     entry.stash_sweep(stash)
@@ -438,21 +504,17 @@ def create_app(db_path=None, photos_root=None):
         return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
     @app.post("/them")
-    def add_submit(request: Request, style: str = Form(""), pot_type: str = Form(""), maker: str = Form(""),
+    def add_submit(request: Request, style: str = Form(""), maker: str = Form(""),
                    flower_code: list[str] = Form([]), flower_spikes: list[str] = Form([]),
-                   flower_plants: list[str] = Form([]), pot_price: str = Form(""), note: str = Form(""), extra: list[str] = Form([]),
+                   flower_plants: list[str] = Form([]), note: str = Form(""), extra: list[str] = Form([]),
                    photos: list[UploadFile] = File([]), internal: list[int] = Form([]), main: int = Form(0),
                    from_id: int = Form(0), hide_old: str = Form(""), copy_photos: str = Form(""),
                    position: list[str] = Form([]), logo_mode: list[str] = Form([]), logo_pos: list[str] = Form([]),
                    photo_token: list[str] = Form([]), photo_name: list[str] = Form([]), conn=Depends(get_conn)):
         flowers, errors = entry.parse_flowers(flower_code, flower_spikes, flower_plants)
-        if not is_admin(request):                            # only the admin types prices
-            pot_price = ""
-        pot, e1 = entry.parse_int(pot_price, "Giá chậu")
-        errors += [e for e in (e1,) if e]
         if not style:
             errors.append("Chọn kiểu trồng")
-        form = {"style": style, "pot": pot_type, "maker": maker, "pot_price": pot_price, "note": note, "extras": extra,
+        form = {"style": style, "maker": maker, "note": note, "extras": extra,
                 "flowers": list(zip(flower_code, flower_spikes, flower_plants)) or [("", "1", "")],
                 "from_id": from_id, "hide_old": bool(hide_old), "copy_photos": bool(copy_photos)}
         old = search.edit_view(conn, from_id) if from_id else None
@@ -465,9 +527,8 @@ def create_app(db_path=None, photos_root=None):
             if errors:                                       # nothing is created when anything is wrong
                 return render_add(request, conn, form, errors, 422, kept)
             try:
-                pid, _ = db.create_arrangement(conn, flowers, style, pot_type=pot_type or None, pot_price=pot,
-                                               note=note.strip() or None, maker=maker or None, extras=extra)
-            except ValueError as e:                          # tampered values: unknown style or pot type
+                pid, _ = db.create_arrangement(conn, flowers, style, note=note.strip() or None, maker=maker or None, extras=extra)
+            except ValueError as e:                          # tampered values: unknown style or maker
                 return render_add(request, conn, form, [str(e)], 422, kept)
             if old and copy_photos:                          # reuse the old photos: re-stamped with the new code
                 for ph in conn.execute("SELECT * FROM photo WHERE product_id = ? ORDER BY photo_no", (from_id,)).fetchall():
@@ -499,8 +560,7 @@ def create_app(db_path=None, photos_root=None):
             "v": v, "opts": search.filter_options(conn), "errors": errors or [], "saved": saved, "kept": kept or [],
             "default_position": default_position(conn), "logo": logo_context(conn),
             "admin": is_admin(request), "history": db.change_history(conn, pid),
-            "f": form or {"pot": v["pot_type"], "maker": v["maker"], "pot_price": _money(v["pot_price"]),
-                          "note": v["note"], "hide": v["hidden"]}}, status_code=status)
+            "f": form or {"maker": v["maker"], "note": v["note"], "hide": v["hidden"]}}, status_code=status)
 
     @app.get("/p/{pid}/sua")
     def edit_form(request: Request, pid: int, saved: int = 0, conn=Depends(get_conn)):
@@ -609,7 +669,7 @@ def create_app(db_path=None, photos_root=None):
         return RedirectResponse(f"/p/{pid}/sua?saved=1" + ("&embed=1" if request.query_params.get("embed") else ""), status_code=303)
 
     @app.post("/p/{pid}/sua")
-    def edit_submit(request: Request, pid: int, pot_type: str = Form(""), maker: str = Form(""), pot_price: str = Form(""),
+    def edit_submit(request: Request, pid: int, maker: str = Form(""),
                     note: str = Form(""), hide: str = Form(""), version: str = Form(""),
                     tag: list[str] = Form([]), new_tag: str = Form(""), photo_id: list[int] = Form([]), internal: list[int] = Form([]), delete: list[int] = Form([]),
                     main: int = Form(0), photos: list[UploadFile] = File([]), new_internal: list[int] = Form([]),
@@ -624,37 +684,30 @@ def create_app(db_path=None, photos_root=None):
         if version != v["version"]:                          # someone saved after this page was opened: show theirs, change nothing
             return render_edit(request, conn, pid, ["Mẫu vừa được người khác sửa. Đã hiện giá trị mới nhất, hãy kiểm tra rồi lưu lại."],
                                status=409, kept=kept)
-        admin = is_admin(request)                            # only the admin hides a product, deletes photos or changes the pot price
+        admin = is_admin(request)                            # only the admin hides a product or deletes photos
         ip = who(request)
         hidden = bool(hide) if admin else v["hidden"]
         delete = delete if admin else []
-        if admin:
-            pot, e1 = entry.parse_int(pot_price, "Giá chậu")
-        else:
-            pot, e1 = v["pot_price"], None
-            pot_price = _money(pot)
-        errors = [e for e in (e1,) if e]
-        form = {"pot": pot_type, "maker": maker, "pot_price": pot_price, "note": note, "hide": hidden}
+        errors = []
+        form = {"maker": maker, "note": note, "hide": hidden}
         with tempfile.TemporaryDirectory() as tmp:
             saved, upload_errors = entry.collect_photos(photos, photo_token, photo_name, tmp, stash)
             errors += upload_errors
             if errors:                                       # nothing is changed when anything is wrong
                 return render_edit(request, conn, pid, errors, form, status=422, kept=kept)
             try:
-                db.update_product(conn, pid, pot_type=pot_type or None, pot_price=pot,
-                                  note=note.strip() or None, hidden=hidden, maker=maker or None)
+                db.update_product(conn, pid, note=note.strip() or None, hidden=hidden, maker=maker or None)
             except ValueError as e:
                 return render_edit(request, conn, pid, [str(e)], form, status=422, kept=kept)
-            old = {"pot_type": v["pot_type"], "maker": v["maker"], "pot_price": v["pot_price"], "note": v["note"],
-                   "hidden": int(v["hidden"])}
-            new = {"pot_type": pot_type, "maker": maker, "pot_price": pot, "note": note.strip(), "hidden": int(hidden)}
+            old = {"maker": v["maker"], "note": v["note"], "hidden": int(v["hidden"])}
+            new = {"maker": maker, "note": note.strip(), "hidden": int(hidden)}
             for k in new:
                 if new[k] != old[k]:
                     db.log_change(conn, pid, k, old[k], new[k], *ip)
             old_tags, new_tags = db.set_tags(conn, pid, tag, new_tag)
             if old_tags != new_tags:
                 db.log_change(conn, pid, "tags", ", ".join(old_tags), ", ".join(new_tags), *ip)
-            problems = []                                    # a photo that fails must not stop the rest (price etc. are already saved)
+            problems = []                                    # a photo that fails must not stop the rest (note etc. are already saved)
 
             def attempt(label, fn, *a, **kw):
                 try:
@@ -769,69 +822,14 @@ def create_app(db_path=None, photos_root=None):
     def trash_purge():
         return RedirectResponse(f"/thung-rac?saved=purged&n={images.purge_trash(photos_root)}", status_code=303)
 
-    def price_rows(conn, ids, change=None):
-        """Visible products with their pot price; `change` = function(old) -> new adds the new price."""
-        out = []
-        for i, f in search.facts(conn, batch.parse_ids(ids)).items():
-            r = f["row"]
-            if r["hidden"]:
-                continue
-            old = r["pot_price"]
-            new = change(old) if change else old
-            out.append({"id": i, "code": r["code"], "old": old, "old_s": pricing.money(old), "new": new,
-                        "new_s": pricing.money(new) if new != old else ""})
-        return out
-
-    def render_bulk(request, conn, ids, *, mode="set", value="", errors=None, change=None, done=0, status=200):
-        rows = price_rows(conn, ids, change)
-        return templates.TemplateResponse(request, "bulk_price.html", {
-            "rows": rows, "ids": ",".join(str(r["id"]) for r in rows), "mode": mode, "value": value,
-            "errors": errors or [], "preview": change is not None and not errors, "done": done}, status_code=status)
-
-    @app.get("/gia-hang-loat")
-    def bulk_form(request: Request, ids: str = "", done: int = 0, conn=Depends(get_conn)):
-        return render_bulk(request, conn, ids, done=done)
-
-    @app.post("/gia-hang-loat")
-    def bulk_apply(request: Request, ids: str = Form(""), mode: str = Form("set"), value: str = Form(""),
-                   confirm: str = Form(""), conn=Depends(get_conn)):
-        errors = []
-        fn = None
-        if mode == "pct":
-            try:
-                pct = float(value.strip().replace(",", "."))
-                if not -100 <= pct <= 1000:                  # also rejects nan
-                    raise ValueError
-            except ValueError:
-                errors.append("Phần trăm phải là số từ -100 đến 1000")
-            else:
-                fn = lambda old: None if old is None else min(entry.MAX_MONEY, max(0, round(old * (1 + pct / 100) / 1000) * 1000))
-        else:
-            new, e = entry.parse_int(value, "Giá mới")
-            if e or new is None:
-                errors.append(e or "Nhập giá mới")
-            fn = lambda old, new=new: new
-        if errors:
-            return render_bulk(request, conn, ids, mode=mode, value=value, errors=errors, status=422)
-        if not confirm:
-            return render_bulk(request, conn, ids, mode=mode, value=value, change=fn)
-        done = 0
-        for r in price_rows(conn, ids, fn):
-            if r["new"] != r["old"]:
-                conn.execute("UPDATE product SET pot_price = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (r["new"], r["id"]))
-                db.log_change(conn, r["id"], "pot_price", r["old"], r["new"], *who(request))
-                done += 1
-        return RedirectResponse(f"/gia-hang-loat?ids={ids}&done={done}", status_code=303)
-
     def table_query(params):
         """The /bang filters from a query string: (filters for search.table, sort, echo of the raw values for the form)."""
         g = lambda k: params.get(k, "").strip()
         sort = g("sort") if g("sort").lstrip("-") in search.TABLE_SORTS else "-created"
-        raw = {k: g(k) for k in ("q", "style", "flower", "pot", "maker", "color", "tag", "pmin", "pmax", "plants", "spikes",
+        raw = {k: g(k) for k in ("q", "style", "flower", "maker", "color", "tag", "spikes",
                                  "dfrom", "dto", "photo", "status")}
-        filters = dict(q=raw["q"], style=raw["style"], flower=raw["flower"], pot_type=raw["pot"], maker=raw["maker"],
-                       color=raw["color"], tag=raw["tag"], price_min=_int(raw["pmin"]), price_max=_int(raw["pmax"]),
-                       plants=_int(raw["plants"]), spikes=_int(raw["spikes"]), created_from=raw["dfrom"], created_to=raw["dto"],
+        filters = dict(q=raw["q"], style=raw["style"], flower=raw["flower"], maker=raw["maker"],
+                       color=raw["color"], tag=raw["tag"], spikes=_int(raw["spikes"]), created_from=raw["dfrom"], created_to=raw["dto"],
                        photo=raw["photo"], status=raw["status"] if raw["status"] in ("hidden", "all") else "")
         return filters, sort, raw
 
@@ -863,18 +861,15 @@ def create_app(db_path=None, photos_root=None):
 
     @app.post("/bang/sua")
     def table_edit(request: Request, pid: int = Form(...), field: str = Form(...), value: str = Form(""), conn=Depends(get_conn)):
-        """One cell of /bang saved on the spot: pot price (admin only) or note. Logged like the edit page."""
-        if field not in ("pot_price", "note") or (field == "pot_price" and not is_admin(request)):
+        """One cell of /bang saved on the spot: the note. Logged like the edit page."""
+        if field != "note":
             return JSONResponse({"error": "Không sửa được cột này"}, status_code=403)
         v = search.edit_view(conn, pid)
         if v is None or v["hidden"]:
             return JSONResponse({"error": "Không tìm thấy mẫu đang bán"}, status_code=404)
-        if field == "note":
-            new, err = (value.strip() or None), None
-            if new and len(new) > 2000:
-                new, err = None, "Ghi chú quá dài"
-        else:
-            new, err = entry.parse_int(value, "Giá chậu")
+        new, err = (value.strip() or None), None
+        if new and len(new) > 2000:
+            new, err = None, "Ghi chú quá dài"
         if err:
             return JSONResponse({"error": err}, status_code=422)
         if (new or "") != (v[field] or ""):                  # edit_view gives "" for an empty note
@@ -892,13 +887,16 @@ def create_app(db_path=None, photos_root=None):
         rows, _, _ = search.table(conn, sort=sort, page_size=None, **filters)
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["Mã", "Tên", "Hoa", "Màu", "Số cây", "Số vòi", "Kiểu trồng", "Loại chậu", "Thợ làm",
+        w.writerow(["Mã", "Tên", "Hoa", "Màu", "Số cành/cây/vòi", "Kiểu trồng", "Thợ làm",
                     "Số ảnh", "Thẻ", "Ghi chú", "Ngày tạo", "Trạng thái"])
+        def safe(v):                                         # Excel runs a cell starting with these as a formula
+            return "'" + v if isinstance(v, str) and v.startswith(("=", "+", "-", "@", "\t", "\r")) else v
+
         for r in rows:
-            w.writerow([r["code"], r["name"], ", ".join(f"{t} x{p}" for t, p, _ in r["flowers"]),
-                        ", ".join(dict.fromkeys(c for _, _, c in r["flowers"] if c)), r["plants"], r["spikes"], r["style"],
-                        r["pot"], r["maker"], r["photos"], ", ".join(r["tags"]), r["note"],
-                        local_date(r["created"]), "Đã ẩn" if r["hidden"] else "Đang bán"])
+            w.writerow(map(safe, [r["code"], r["name"], ", ".join(f"{t} x{p}" for t, p, _ in r["flowers"]),
+                                  ", ".join(dict.fromkeys(c for _, _, c in r["flowers"] if c)), r["spikes"], r["style"],
+                                  r["maker"], r["photos"], ", ".join(r["tags"]), r["note"],
+                                  local_date(r["created"]), "Đã ẩn" if r["hidden"] else "Đang bán"]))
         return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="kho-anh-{date.today():%Y-%m-%d}.csv"'})
 

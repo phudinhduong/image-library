@@ -48,8 +48,7 @@ class AddScreen(unittest.TestCase):
         return self.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
     def post(self, files=(), **over):
-        data = {"style": "LL", "pot_type": "GS", "flower_code": ["v3"], "flower_spikes": ["1"], "flower_plants": ["3"],
-                "pot_price": "1.500.000", "note": "chậu sóng"}
+        data = {"style": "LL", "flower_code": ["v3"], "flower_spikes": ["1"], "flower_plants": ["3"], "note": "chậu sóng"}
         data.update(over)
         return self.client.post("/them", data=data, files=[("photos", f) for f in files], follow_redirects=False)
 
@@ -74,9 +73,9 @@ class AddScreen(unittest.TestCase):
         a, b = ("a.jpg", jpeg("red"), "image/jpeg"), ("b.jpg", jpeg("blue"), "image/jpeg")
         r = self.post(files=[a, b], main="1", internal=["0"])                  # b is main, a is internal-only
         self.assertEqual(r.status_code, 303)
-        row = self.conn.execute("SELECT id, code, style, pot_type, pot_price, note FROM product").fetchone()
+        row = self.conn.execute("SELECT id, code, style, note FROM product").fetchone()
         self.assertEqual(r.headers["location"], f"/p/{row['id']}?moi=1")
-        self.assertEqual(tuple(row)[1:], ("V3-LL-9001", "LL", "GS", 1500000, "chậu sóng"))
+        self.assertEqual(tuple(row)[1:], ("V3-LL-9001", "LL", "chậu sóng"))
         photos = {p["photo_code"]: p for p in self.conn.execute("SELECT * FROM photo")}
         self.assertEqual(set(photos), {"V3-LL-9001_1", "V3-LL-9001_2"})
         self.assertEqual(photos["V3-LL-9001_1"]["old_filename"], "b.jpg")      # chosen main photo became _1
@@ -97,9 +96,9 @@ class AddScreen(unittest.TestCase):
         self.assertEqual(self.count("photo"), 0)
 
     def test_validation_errors_create_nothing_and_keep_input(self):
-        r = self.post(style="", flower_code=["V-3"], flower_plants=["3"], pot_price="abc")
+        r = self.post(style="", flower_code=["V-3"], flower_plants=["3"])
         self.assertEqual(r.status_code, 422)
-        for msg in ("Chọn kiểu trồng", "mã hoa chỉ gồm chữ và số", "Giá chậu phải là số"):
+        for msg in ("Chọn kiểu trồng", "mã hoa chỉ gồm chữ và số"):
             self.assertIn(msg, r.text)
         self.assertIn("chậu sóng", r.text)                                              # the note is kept in the form
         self.assertEqual(self.count(), 0)
@@ -197,11 +196,12 @@ class AddScreen(unittest.TestCase):
         self.conn.execute("UPDATE category SET price = 100000 WHERE kind = 'style' AND code = 'LL'")
         self.conn.commit()
         page = self.client.get(f"/p/{pid}").text           # 3 plants x 1 spike, pot 1.500.000
-        for label, value in (("Giá hoa tham khảo", "300.000 đ"), ("Giá chậu", "1.500.000 đ"), ("Giá chậu hoa tham khảo", "1.800.000 đ")):
-            self.assertRegex(page, rf"<dt>{label}</dt><dd>{value}</dd>")
+        self.assertRegex(page, r"<dt>Giá hoa tham khảo</dt><dd>300.000 đ</dd>")      # only the flower price is shown
+        self.assertNotIn("Giá chậu", page)
+        self.assertNotIn("1.800.000 đ", page)
         table = self.client.get("/bang").text
-        self.assertIn("300.000 đ", table)
-        self.assertIn("1.800.000 đ", table)
+        self.assertIn("300.000 đ", table)                   # /bang shows the flower price only
+        self.assertNotIn("1.800.000 đ", table)
 
     def test_theme_button_and_fresh_static(self):
         self.assertIn('id="themebtn"', self.client.get("/them").text)
@@ -212,7 +212,7 @@ class AddScreen(unittest.TestCase):
         self.post()
         pid = self.conn.execute("SELECT id FROM product").fetchone()[0]
         page = self.client.get(f"/p/{pid}/sua").text
-        for needle in ('id="editform"', 'id="photocam"', 'class="dropbox"', 'data-choice="pot_type"', 'id="savebtn"'):
+        for needle in ('id="editform"', 'id="photocam"', 'class="dropbox"', 'id="savebtn"'):
             self.assertIn(needle, page)
 
     def test_list_links_to_form(self):

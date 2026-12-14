@@ -61,14 +61,13 @@ def _spikes(s):
     return 2 if s and (s == "mini" or s.startswith("2")) else 1
 
 
-def parse(conn, text, *, allow_price=False):
-    """Returns {flowers [[code, spikes, plants]], colors {code: colour}, style, maker, pot_type, pot_price,
-    internal, note, code (preview, not reserved), warnings, errors, style_name, maker_name, pot_name}."""
-    lists = {k: _lookup(conn, k) for k in ("style", "maker", "pot_type", "extra")}
+def parse(conn, text):
+    """Returns {flowers [[code, spikes, plants]], colors {code: colour}, style, maker,
+    internal, note, code (preview, not reserved), warnings, errors, style_name, maker_name}."""
+    lists = {k: _lookup(conn, k) for k in ("style", "maker", "extra")}
     names = {k: dict(conn.execute("SELECT code, name FROM category WHERE kind = ?", (k,))) for k in lists}
-    got = {"style": None, "maker": None, "pot_type": None}
+    got = {"style": None, "maker": None}
     flowers, notes, errors, warnings = [], [], [], []        # flowers: [code, spikes, count|None]
-    pot_price = None
     internal = False
     extras = []
 
@@ -88,17 +87,12 @@ def parse(conn, text, *, allow_price=False):
                 f = part = g
         if not f:
             continue
-        if (m := _money(f)):
-            if allow_price:                                  # a price typed in the line is the pot price (admin only)
-                pot_price = m[1]
-            else:
-                warnings.append(f"Bỏ qua giá «{part}»: chỉ admin nhập giá chậu")
+        if _money(f):                                        # no pot price any more: the price comes from the formula
+            warnings.append(f"Bỏ qua giá «{part}»: giá tính theo công thức, không nhập ở đây")
         elif f in INTERNAL:
             internal = True
         elif f in lists["style"]:
             put("style", lists["style"][f], "kiểu trồng")
-        elif f in lists["pot_type"]:
-            put("pot_type", lists["pot_type"][f], "loại chậu")
         elif f in lists["maker"]:
             put("maker", lists["maker"][f], "thợ")
         elif (h := HONORIFIC.fullmatch(f)) and h.group(1) in lists["maker"]:
@@ -135,8 +129,6 @@ def parse(conn, text, *, allow_price=False):
         errors.append(f"Thiếu kiểu trồng ({styles})")
     if got["maker"] is None:
         warnings.append("Chưa có thợ làm")
-    if pot_price is not None and pot_price > entry.MAX_MONEY:
-        errors.append("Giá chậu quá lớn")
     colors = {r[0]: r[1] for r in conn.execute("SELECT code, name FROM category WHERE kind = 'flower'")}
     for c, _, _ in merged:
         if c not in colors:
@@ -148,7 +140,7 @@ def parse(conn, text, *, allow_price=False):
         except ValueError as e:
             errors.append(str(e))
     return {"flowers": [list(x) for x in merged], "colors": {c: colors.get(c, "") for c, _, _ in merged},
-            "style": got["style"], "maker": got["maker"], "pot_type": got["pot_type"], "pot_price": pot_price,
+            "style": got["style"], "maker": got["maker"],
             "internal": internal, "extras": list(dict.fromkeys(extras)), "extra_names": [names["extra"][c] for c in dict.fromkeys(extras)], "note": ", ".join(notes), "code": code,
             "style_name": names["style"].get(got["style"]), "maker_name": names["maker"].get(got["maker"]),
-            "pot_name": names["pot_type"].get(got["pot_type"]), "warnings": warnings, "errors": errors}
+            "warnings": warnings, "errors": errors}

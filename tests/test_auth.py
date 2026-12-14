@@ -75,7 +75,7 @@ class Login(Base):
 
 
 class Roles(Base):
-    ADMIN_ONLY = ("/danh-muc", "/cau-hinh-api", "/cau-hinh-anh", "/he-thong", "/thung-rac", "/gia-hang-loat", "/xuat-csv",
+    ADMIN_ONLY = ("/danh-muc", "/cau-hinh-api", "/cau-hinh-anh", "/he-thong", "/thung-rac", "/xuat-csv",
                   "/tai-khoan", "/cong-thuc-gia")
 
     def test_staff_gets_403_on_admin_pages_and_can_use_the_rest(self):
@@ -92,23 +92,19 @@ class Roles(Base):
         self.assertNotIn('href="/danh-muc"', page)
         self.assertNotIn('href="/tai-khoan"', page)
 
-    def test_staff_cannot_hide_or_delete_photos_or_type_prices(self):
-        pid, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_price=500000)
+    def test_staff_cannot_hide_or_delete_photos(self):
+        pid, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL")
         login_as(self.client, "user")
-        r = self.client.get(f"/p/{pid}/sua")
-        self.assertNotIn('name="pot_price"', r.text)
         version = self.conn.execute("SELECT updated_at FROM product WHERE id = ?", (pid,)).fetchone()[0] or ""
-        self.client.post(f"/p/{pid}/sua", data={"hide": "1", "pot_price": "1", "note": "ok", "version": version})
-        row = self.conn.execute("SELECT hidden, pot_price, note FROM product WHERE id = ?", (pid,)).fetchone()
-        self.assertEqual(tuple(row), (0, 500000, "ok"))                              # note saved; hide and price ignored
-        self.assertNotIn('name="pot_price"', self.client.get("/them").text)
+        self.client.post(f"/p/{pid}/sua", data={"hide": "1", "note": "ok", "version": version})
+        row = self.conn.execute("SELECT hidden, note FROM product WHERE id = ?", (pid,)).fetchone()
+        self.assertEqual(tuple(row), (0, "ok"))                                      # note saved; hide ignored
 
-    def test_staff_add_ignores_a_typed_price_and_the_log_names_the_person(self):
+    def test_staff_add_and_the_log_names_the_person(self):
         login_as(self.client, "user")
-        data = {"style": "LL", "flower_code": ["V3"], "flower_spikes": ["1"], "flower_plants": ["3"], "pot_price": "999999"}
+        data = {"style": "LL", "flower_code": ["V3"], "flower_spikes": ["1"], "flower_plants": ["3"]}
         r = self.client.post("/them", data=data, follow_redirects=False)
         self.assertEqual(r.status_code, 303)
-        self.assertIsNone(self.conn.execute("SELECT pot_price FROM product").fetchone()[0])
         pid = self.conn.execute("SELECT id FROM product").fetchone()[0]
         self.client.post(f"/p/{pid}/sua", data={"note": "đổi", "version": self.conn.execute("SELECT updated_at FROM product").fetchone()[0] or ""})
         self.assertEqual(db.change_history(self.conn, pid)[0]["user"], "user")
@@ -158,43 +154,42 @@ class Accounts(Base):
 class Formula(Base):
     def test_compute(self):
         fl = [("V3", 2, 3)]                                                         # 3 plants, 6 spikes
-        c = lambda f, pot=500000, style=150000: pricing.compute(f, pot_price=pot, style_price=style, flowers=fl)
-        self.assertEqual(c("gia_chau + gia_kieu * so_canh"), 1400000)
-        self.assertEqual(c("gia_chau + gia_kieu * so_cay"), 950000)
-        self.assertEqual(c("(gia_chau + 100000) / 2"), 300000)
-        self.assertIsNone(c("gia_chau + gia_kieu * so_canh", pot=None))            # a missing input: no guess
-        self.assertIsNone(c("gia_chau + gia_kieu * so_canh", style=None))
-        self.assertEqual(c("gia_chau * 2", style=None), 1000000)                    # style price unused: not needed
-        self.assertIsNone(c("gia_chau / 0"))
+        c = lambda f, style=150000: pricing.compute(f, style_price=style, flowers=fl)
+        self.assertEqual(c("gia_kieu * so_canh"), 900000)
+        self.assertEqual(c("gia_kieu * so_cay"), 450000)
+        self.assertEqual(c("(gia_kieu + 100000) / 2"), 125000)
+        self.assertIsNone(c("gia_kieu * so_canh", style=None))                     # a missing input: no guess
+        self.assertEqual(c("so_canh * 2", style=None), 12)                          # style price unused: not needed
+        self.assertIsNone(c("gia_kieu / 0"))
+        self.assertIsNotNone(pricing.check("gia_chau + gia_kieu"))                  # the pot price is gone
 
     def test_dangerous_or_wrong_formulas_are_refused(self):
-        for bad in ("__import__('os').system('x')", "gia_chau.real", "gia_chau ** 9", "open('f')", "x + 1", "", "1 +", "'a'",
-                    "gia_chau if 1 else 2", "[1]", "a" * 300, "lambda: 1", "True"):
+        for bad in ("__import__('os').system('x')", "gia_kieu.real", "gia_kieu ** 9", "open('f')", "x + 1", "", "1 +", "'a'",
+                    "gia_kieu if 1 else 2", "[1]", "a" * 300, "lambda: 1", "True"):
             self.assertIsNotNone(pricing.check(bad), bad)
-        self.assertIsNone(pricing.check("gia_chau + gia_kieu * so_canh"))
+        self.assertIsNone(pricing.check("gia_kieu * so_canh"))
         self.assertIsNone(pricing.check("-(so_cay + 2.5) * 3"))
 
     def test_page_saves_previews_and_rejects(self):
-        self.assertIn("gia_chau + gia_kieu * so_canh", self.client.get("/cong-thuc-gia").text)
-        self.assertEqual(self.client.post("/cong-thuc-gia", data={"formula": "gia_chau +", "save": "1"}).status_code, 422)
-        self.assertEqual(self.client.post("/cong-thuc-gia", data={"formula": "gia_chau * 3"}).status_code, 200)    # preview only
-        self.assertEqual(pricing.formula(self.conn), "gia_chau + gia_kieu * so_canh")
-        r = self.client.post("/cong-thuc-gia", data={"formula": "gia_chau * 3", "save": "1"}, follow_redirects=False)
+        self.assertIn("gia_kieu * so_canh", self.client.get("/cong-thuc-gia").text)
+        self.assertEqual(self.client.post("/cong-thuc-gia", data={"formula": "gia_kieu +", "save": "1"}).status_code, 422)
+        self.assertEqual(self.client.post("/cong-thuc-gia", data={"formula": "gia_kieu * 3"}).status_code, 200)    # preview only
+        self.assertEqual(pricing.formula(self.conn), "gia_kieu * so_canh")
+        r = self.client.post("/cong-thuc-gia", data={"formula": "gia_kieu * 3", "save": "1"}, follow_redirects=False)
         self.assertEqual(r.status_code, 303)
-        self.assertEqual(pricing.formula(self.conn), "gia_chau * 3")
+        self.assertEqual(pricing.formula(self.conn), "gia_kieu * 3")
 
     def test_reference_price_shows_in_table_detail_list_and_never_goes_out(self):
         self.client.post("/danh-muc", data={"kind": "style", "code": ["TT", "TC", "LL"], "name": ["Truyền thống", "Tiểu cảnh", "Leo lũa"],
                                             "active": ["TT", "TC", "LL"], "price": ["150.000", "", ""]})
         self.assertEqual(self.conn.execute("SELECT price FROM category WHERE code = 'TT'").fetchone()[0], 150000)
-        pid, code = db.create_arrangement(self.conn, [("V3", 2, 3)], "TT", pot_price=500000)
+        pid, code = db.create_arrangement(self.conn, [("V3", 2, 3)], "TT")
         for page in (f"/p/{pid}", "/", "/bang"):
-            self.assertIn("1.400.000 đ", self.client.get(page).text, page)          # 500.000 + 150.000 * 6 spikes
-        self.assertIn("500.000", self.client.get("/bang").text)                     # the pot-price column
-        other, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_price=500000)       # style LL has no price: "—"
-        self.assertIn("<dt>Giá chậu hoa tham khảo</dt><dd>—</dd>", self.client.get(f"/p/{other}").text)
+            self.assertIn("900.000 đ", self.client.get(page).text, page)             # flower price: 150.000 * 6 spikes
+        other, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL")       # style LL has no price: "—"
+        self.assertIn("<dt>Giá hoa tham khảo</dt><dd>—</dd>", self.client.get(f"/p/{other}").text)
         from app import search
-        self.assertNotIn("1.400.000", search.detail(self.conn, pid)["text"])         # not in the customer description
+        self.assertNotIn("900.000", search.detail(self.conn, pid)["text"])         # not in the customer description
         csv = self.client.get("/xuat-csv").text
         self.assertNotIn("1400000", csv)
         self.assertNotIn("500000", csv)

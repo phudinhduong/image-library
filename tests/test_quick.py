@@ -28,7 +28,7 @@ class Base(unittest.TestCase):
         self.conn.execute("INSERT INTO category (kind, code, name) VALUES ('maker','KH','Khánh'),('maker','LAN','Lan'),('flower','V3','Trắng')")
 
     def parse(self, text):
-        return quick.parse(self.conn, text, allow_price=True)
+        return quick.parse(self.conn, text)
 
 
 class Parse(Base):
@@ -36,20 +36,19 @@ class Parse(Base):
         r = self.parse("242 - 4 bầu - tc - anh khanh")
         self.assertEqual((r["flowers"], r["style"], r["maker"], r["code"], r["errors"]), ([["242", 1, 4]], "TC", "KH", "242-TC-12001", []))
         self.assertEqual(r["warnings"], ["Mã hoa mới: 242 (chưa có màu)"])
-        r = self.parse("V3 x5 + A33 x10 - tt - bt - 1.5tr - chị lan")
-        self.assertEqual((r["flowers"], r["style"], r["pot_type"], r["pot_price"], r["maker"], r["errors"]),
-                         ([["V3", 1, 5], ["A33", 1, 10]], "TT", "BT", 1500000, "LAN", []))
+        r = self.parse("V3 x5 + A33 x10 - tt - chị lan")
+        self.assertEqual((r["flowers"], r["style"], r["maker"], r["errors"]),
+                         ([["V3", 1, 5], ["A33", 1, 10]], "TT", "LAN", []))
         r = self.parse("V3 2v x3 - ll - khanh - thiệp sinh nhật")
         self.assertEqual((r["flowers"], r["internal"], r["note"], r["errors"]), ([["V3", 2, 3]], True, "thiệp sinh nhật", []))
 
     def test_count_and_price_spellings(self):
         for t in ("242 x4", "242 4c", "242 4 bầu", "242x4", "242 - x4", "242 - 4"):
             self.assertEqual(self.parse(t + " - tc")["flowers"], [["242", 1, 4]], t)
-        for t, n in (("850k", 850000), ("1.5tr", 1500000), ("1tr5", 1500000), ("1.500.000đ", 1500000), ("1,5tr", 1500000)):
-            self.assertEqual(self.parse(f"V3 x1 - ll - {t}")["pot_price"], n, t)
-        r = quick.parse(self.conn, "V3 x1 - ll - 2tr")                              # staff: the price is ignored, with a warning
-        self.assertEqual((r["pot_price"], r["errors"]), (None, []))
-        self.assertTrue(any("chỉ admin" in w for w in r["warnings"]))
+        for t in ("850k", "1.5tr", "1tr5", "1.500.000đ", "1,5tr"):                 # a typed price is ignored, with a warning
+            r = self.parse(f"V3 x1 - ll - {t}")
+            self.assertEqual((r["errors"], r["note"]), ([], ""), t)
+            self.assertTrue(any("Bỏ qua giá" in w for w in r["warnings"]), t)
 
     def test_one_flower_per_line_or_joined_by_plus(self):
         want = [["3", 1, 11], ["S22M", 1, 11], ["243", 1, 6]]
@@ -93,7 +92,7 @@ class Screen(Base):
                                             "flower_plants": ["3"]}, follow_redirects=False)
         pid = int(r.headers["location"].rsplit("/", 1)[1].split("?")[0])
         page = self.client.get(f"/p/{pid}").text
-        self.assertIn("Khánh", page)
+        self.assertNotIn("Khánh", page)                                         # maker hidden on the detail page
         self.assertIn("Trắng", page)
         self.assertEqual(self.client.get("/", params={"q": "trang"}).text.count(f"/p/{pid}"), 1)   # search by colour
         self.assertEqual(self.client.get("/", params={"q": "khanh"}).text.count(f"/p/{pid}"), 1)   # and by maker
@@ -132,10 +131,10 @@ class Extras(Base):
     def test_price_adds_per_spike_and_waits_for_a_price(self):
         from app import pricing
         fl = [("V3", 2, 3)]                                  # 6 spikes
-        f = "gia_chau + gia_kieu * so_canh"
-        c = lambda *x: pricing.compute(f, pot_price=100, style_price=10, flowers=fl, extras=x)
+        f = "gia_kieu * so_canh"
+        c = lambda *x: pricing.compute(f, style_price=10, flowers=fl, extras=x)
         uon, nhuom = ("UON", "Uốn cành", 30000, None), ("NHUOM", "Nhuộm", None, 2)
-        self.assertEqual((c(), c(uon), c(nhuom), c(uon, nhuom)), (160, 160 + 180000, 100 + 20 * 6, 100 + 20 * 6 + 180000))
+        self.assertEqual((c(), c(uon), c(nhuom), c(uon, nhuom)), (60, 60 + 180000, 20 * 6, 20 * 6 + 180000))
         self.assertIsNone(c(("X", "Chưa giá", None, None)))  # ticked but no price: no guess
 
 

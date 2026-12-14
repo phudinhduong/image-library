@@ -93,7 +93,7 @@ class EditScreen(unittest.TestCase):
         self.client = TestClient(create_app(self.db_path, self.photos))
         self.conn = db.connect(self.db_path)
         self.addCleanup(self.conn.close)
-        self.pid, self.code = db.create_arrangement(self.conn, [("V3", 1, 5), ("A33", 2, 4)], "TT", pot_type="BT", pot_price=900000)
+        self.pid, self.code = db.create_arrangement(self.conn, [("V3", 1, 5), ("A33", 2, 4)], "TT")
         for name, color, internal in (("a.jpg", "red", None), ("card.jpg", "blue", 0)):
             p = root / name
             Image.new("RGB", (600, 800), color).save(p)
@@ -149,7 +149,7 @@ class EditScreen(unittest.TestCase):
 
     def post(self, files=(), **over):
         ids = [self.photo(1)["id"], self.photo(2)["id"]]
-        data = {"pot_type": "BT", "pot_price": "900000", "note": "", "photo_id": [str(i) for i in ids],
+        data = {"note": "", "photo_id": [str(i) for i in ids],
                 "internal": [str(ids[1])], "main": str(ids[0])}
         data["version"] = self.conn.execute("SELECT COALESCE(updated_at, '') FROM product WHERE id = ?", (self.pid,)).fetchone()[0]
         data.update(over)
@@ -166,10 +166,10 @@ class EditScreen(unittest.TestCase):
         self.assertEqual(self.client.get("/p/999/sua").status_code, 404)
 
     def test_update_fields_and_hide_unhide(self):
-        r = self.post(pot_type="GS", pot_price="1.200.000", note="đã sửa", hide="1")
+        r = self.post(note="đã sửa", hide="1")
         self.assertEqual((r.status_code, r.headers["location"]), (303, f"/p/{self.pid}/sua?saved=1"))
-        row = self.conn.execute("SELECT code, pot_type, pot_price, note, hidden FROM product WHERE id = ?", (self.pid,)).fetchone()
-        self.assertEqual(tuple(row), (self.code, "GS", 1200000, "đã sửa", 1))   # code never changes
+        row = self.conn.execute("SELECT code, note, hidden FROM product WHERE id = ?", (self.pid,)).fetchone()
+        self.assertEqual(tuple(row), (self.code, "đã sửa", 1))                 # code never changes
         self.assertNotIn(self.code, self.client.get("/").text)                          # hidden from lookup
         self.assertEqual(self.client.get(f"/p/{self.pid}").status_code, 404)
         self.assertEqual(self.client.get(f"/img/{self.code}_1").status_code, 404)
@@ -177,7 +177,7 @@ class EditScreen(unittest.TestCase):
         self.assertIn(self.code, shown)
         self.assertIn(f"/p/{self.pid}/sua", shown)                                      # hidden items link to the edit page
         self.assertNotIn(f"/img/{self.code}_1", shown)
-        self.post(pot_type="GS")                                                        # no "hide" field: visible again
+        self.post()                                                                     # no "hide" field: visible again
         self.assertIn(self.code, self.client.get("/").text)
 
     def test_flags_main_delete_and_add_in_one_save(self):
@@ -202,21 +202,21 @@ class EditScreen(unittest.TestCase):
         self.assertTrue((self.photos / "_trash").is_dir())
 
     def test_second_person_saving_from_an_old_page_is_refused(self):
-        self.assertEqual(self.post().status_code, 303)
+        self.assertEqual(self.post(note="một").status_code, 303)
         self.conn.execute("UPDATE product SET updated_at = '2000-01-01 00:00:00' WHERE id = ?", (self.pid,))
-        r = self.post(version="1999-01-01 00:00:00", pot_price="1")
+        r = self.post(version="1999-01-01 00:00:00", note="hai")
         self.assertEqual(r.status_code, 409)
-        self.assertEqual(self.conn.execute("SELECT pot_price FROM product WHERE id = ?", (self.pid,)).fetchone()[0], 900000)
+        self.assertEqual(self.conn.execute("SELECT note FROM product WHERE id = ?", (self.pid,)).fetchone()[0], "một")
 
     def test_changes_are_logged_and_shown(self):
-        self.post(pot_price="1.000.000")
-        self.assertIn("900000 → 1000000", self.client.get(f"/p/{self.pid}/sua").text)
+        self.post(note="mới")
+        self.assertIn("→ mới", self.client.get(f"/p/{self.pid}/sua").text)
 
     def test_missing_original_does_not_stop_the_rest(self):
         ph = self.photo(1)
         (self.photos / ph["original_path"]).unlink()
-        r = self.post(pot_price="777000", position_existing=["top_left", "top_left"])
-        self.assertEqual(self.conn.execute("SELECT pot_price FROM product WHERE id = ?", (self.pid,)).fetchone()[0], 777000)
+        r = self.post(note="vẫn lưu", position_existing=["top_left", "top_left"])
+        self.assertEqual(self.conn.execute("SELECT note FROM product WHERE id = ?", (self.pid,)).fetchone()[0], "vẫn lưu")
         self.assertIn(r.status_code, (200, 303))
 
     def test_other_products_photos_are_ignored(self):
@@ -228,14 +228,13 @@ class EditScreen(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM photo WHERE product_id = ?", (self.other,)).fetchone()[0], 1)
 
     def test_errors_change_nothing(self):
-        r = self.post(files=[("x.jpg", b"not an image", "image/jpeg")], pot_price="abc", note="mới", hide="1")
+        r = self.post(files=[("x.jpg", b"not an image", "image/jpeg")], note="mới", hide="1")
         self.assertEqual(r.status_code, 422)
-        self.assertIn("Giá chậu phải là số", r.text)
         self.assertIn("bị hỏng", r.text)
         self.assertIn("mới", r.text)                                                    # input kept in the form
-        row = self.conn.execute("SELECT pot_price, note, hidden FROM product WHERE id = ?", (self.pid,)).fetchone()
-        self.assertEqual(tuple(row), (900000, None, 0))
-        self.assertEqual(self.post(pot_type="ZZ").status_code, 422)                     # tampered pot type
+        row = self.conn.execute("SELECT note, hidden FROM product WHERE id = ?", (self.pid,)).fetchone()
+        self.assertEqual(tuple(row), (None, 0))
+        self.assertEqual(self.post(maker="ZZ").status_code, 422)                        # tampered maker
 
     def test_new_version_flow(self):
         r = self.client.get("/them", params={"from": self.pid})
@@ -244,8 +243,8 @@ class EditScreen(unittest.TestCase):
         self.assertIn('name="hide_old"', r.text)
         self.assertIn('value="A33"', r.text)                                            # flowers prefilled
         self.assertEqual(self.client.get("/them", params={"from": 999}).status_code, 404)
-        data = {"style": "TT", "pot_type": "BT", "flower_code": ["V3", "A33"], "flower_spikes": ["1", "2"],
-                "flower_plants": ["6", "4"], "pot_price": "900000", "note": "", "from_id": str(self.pid),
+        data = {"style": "TT", "flower_code": ["V3", "A33"], "flower_spikes": ["1", "2"],
+                "flower_plants": ["6", "4"], "note": "", "from_id": str(self.pid),
                 "hide_old": "1", "copy_photos": "1"}                                    # one more V3 plant -> new code
         r = self.client.post("/them", data=data, follow_redirects=False)
         self.assertEqual(r.status_code, 303)

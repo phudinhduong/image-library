@@ -8,18 +8,17 @@ import string
 LOGO_MODES = ("none", "color", "white")
 LOGO_POSITIONS = ("top_left", "top_center", "top_right", "bottom_left", "bottom_center", "bottom_right")
 DEFAULTS = {"caption_template": "{name}\nMã: {code}", "layout": "", "layout_applied": "",
-            "session_secret": "", "price_formula": "gia_chau + gia_kieu * so_canh",
+            "session_secret": "", "price_formula": "gia_kieu * so_canh",
             "loose_layout": "", "loose_text": ""}
 
 # placeholder -> what it is (listed on the settings page)
 FIELDS = {
     "code": "Mã sản phẩm, ví dụ V3-LL-9001",
-    "name": "Tên hiển thị, ví dụ Lan leo lũa – V3 ×3 – chậu Gốm sứ khác",
+    "name": "Tên hiển thị, ví dụ Lan leo lũa – V3 ×3",
     "flowers": "Danh sách hoa, ví dụ V3 ×5, A33-2v ×4",
     "plants": "Tổng số cây",
     "spikes": "Tổng số vòi (cành)",
     "style": "Kiểu trồng, ví dụ Leo lũa",
-    "pot": "Loại chậu",
     "note": "Ghi chú",
 }
 

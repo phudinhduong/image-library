@@ -1,72 +1,82 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% block body %}
+{% macro presets(name, title, options, current) %}
+<fieldset class="toggles" data-single><legend>{{ title }}</legend>
+  {%- for value, label in options %}<label class="tog"><input type="checkbox" name="{{ name }}" value="{{ value }}" {% if current == value %}checked{% endif %}>{{ label }}</label>{% endfor -%}
+</fieldset>
+{% endmacro %}
+{% macro toggles(name, title, options) %}
+<fieldset class="toggles" id="fac-{{ name }}" data-facet {% if not options %}hidden{% endif %}><legend>{{ title }}</legend>
+  {%- for value, label, n, on in options %}<label class="tog"><input type="checkbox" name="{{ name }}" value="{{ value }}" {% if on %}checked{% endif %}>{{ label }} <small>{{ n }}</small></label>{% endfor -%}
+</fieldset>
+{% endmacro %}
 {% if request.query_params.get('deleted') %}<p class="okmsg" role="status">Đã xóa mẫu {{ request.query_params.get('deleted') }}. Ảnh nằm trong thùng rác 30 ngày.</p>{% endif %}
 <header class="top">
   <form id="search" method="get" action="/" autocomplete="off">
+    {% for k in ('flower', 'color', 'plants') %}{% for v in request.query_params.getlist(k) if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endfor %}
     <div class="searchrow2">
+      <h1 class="pagettl">Tra cứu</h1>
       <label class="searchbox">{{ icon('search') }}
         <span class="sr">Tìm kiếm</span>
-        <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, mã hoa hoặc kiểu: V3, LL, leo lũa…" enterkeyhint="search"></label>
-    </div>
-    <details class="filters">
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Tìm mã, hoa, kiểu, giá…" enterkeyhint="search"></label>
+    <details class="filters side" id="more">
       <summary>{{ icon('filter', 18) }} Bộ lọc <span class="fcount" id="fcount" {% if not active_filters %}hidden{% endif %}>{{ active_filters }}</span></summary>
       <div class="filter-grid">
-        <label>Kiểu trồng
-          <select name="style"><option value="">Tất cả</option>
-            {% for code, name in opts.styles %}<option value="{{ code }}" {% if f.style == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-          </select></label>
-        <label>Mã hoa
-          <select name="flower"><option value="">Tất cả</option>
-            {% for code in opts.flowers %}<option value="{{ code }}" {% if f.flower == code %}selected{% endif %}>{{ code }}</option>{% endfor %}
-          </select></label>
-        <label>Loại chậu
-          <select name="pot"><option value="">Tất cả</option>
-            {% for code, name in opts.pot_types %}<option value="{{ code }}" {% if f.pot == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-          </select></label>
-        <label>Giá chậu từ (đ)
-          <input name="pmin" inputmode="numeric" value="{{ f.pmin }}" placeholder="0"></label>
-        <label>Giá chậu đến (đ)
-          <input name="pmax" inputmode="numeric" value="{{ f.pmax }}" placeholder="không giới hạn"></label>
-        <label>Thợ làm
-          <select name="maker"><option value="">Tất cả</option>
-            {% for code, name in opts.makers %}<option value="{{ code }}" {% if f.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-          </select></label>
-        <label>Màu hoa
-          <select name="color"><option value="">Tất cả</option>
-            {% for c in opts.colors %}<option value="{{ c }}" {% if f.color == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
-          </select></label>
-        <label>Thẻ
-          <select name="tag"><option value="">Tất cả</option>
-            {% for code, name in opts.tags %}<option value="{{ code }}" {% if f.tag == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-          </select></label>
-        <label>Số cây
-          <input name="plants" inputmode="numeric" value="{{ f.plants }}" placeholder="bất kỳ"></label>
-        <label>Số vòi
-          <input name="spikes" inputmode="numeric" value="{{ f.spikes }}" placeholder="bất kỳ"></label>
+        {{ toggles('style', 'Kiểu trồng', fac.style) }}
+        <div class="fgroup">
+        {{ presets('gia', 'Giá hoa tham khảo', price_presets, f.gia) }}
+        <details class="typed" {% if f.gia_so or f.pmin or f.pmax %}open{% endif %}><summary>Tự nhập giá</summary>
+        <fieldset class="nums"><legend class="sr">Tự nhập giá, nghìn đồng</legend><small class="fhint">Nghìn đồng: 500 = 500k</small>
+          <input name="gia_so" inputmode="numeric" data-money value="{{ f.gia_so }}" placeholder="giá khoảng" aria-label="Giá khoảng, nghìn đồng">
+          <span class="fromto"><input name="pmin" inputmode="numeric" data-money value="{{ f.pmin }}" placeholder="từ" aria-label="Giá từ, nghìn đồng">
+          <span aria-hidden="true">–</span>
+          <input name="pmax" inputmode="numeric" data-money value="{{ f.pmax }}" placeholder="đến" aria-label="Giá đến, nghìn đồng"></span></fieldset>
+        </details>
+        </div>
+        <div class="fgroup">
+        {{ presets('cay', 'Số cành/cây/vòi', count_presets, f.cay) }}
+        <details class="typed" {% if f.cay_so or f.cay_tu or f.cay_den %}open{% endif %}><summary>Tự nhập số cành</summary>
+        <fieldset class="nums"><legend class="sr">Tự nhập số cành</legend>
+          <input name="cay_so" inputmode="numeric" value="{{ f.cay_so }}" placeholder="đúng số" aria-label="Đúng số cành/cây/vòi">
+          <span class="fromto"><input name="cay_tu" inputmode="numeric" value="{{ f.cay_tu }}" placeholder="từ" aria-label="Số cành/cây/vòi từ">
+          <span aria-hidden="true">–</span>
+          <input name="cay_den" inputmode="numeric" value="{{ f.cay_den }}" placeholder="đến" aria-label="Số cành/cây/vòi đến"></span></fieldset>
+        </details>
+        </div>
+        <fieldset class="toggles colorbox"><legend>Màu hoa</legend>
+          <input name="mau" value="{{ f.mau }}" placeholder="gõ màu: đỏ, vàng…" aria-label="Màu hoa">
+          <span id="fac-color" data-facet>{% for value, label, n, on in fac.color %}<button type="button" class="tog" data-mau="{{ label }}">{{ label }} <small>{{ n }}</small></button>{% endfor %}</span></fieldset>
+        {{ toggles('maker', 'Thợ làm', fac.maker) }}
+        {{ toggles('tag', 'Thẻ', fac.tag) }}
+        {{ toggles('extra', 'Điều chỉnh giá', fac.extra) }}
+        <fieldset class="toggles checks"><legend>Khác</legend>
+        <label class="check"><input type="checkbox" name="noprice" value="1" {% if f.noprice %}checked{% endif %}> Chỉ mẫu chưa có giá</label>
         <label class="check"><input type="checkbox" name="hidden" value="1" {% if f.hidden %}checked{% endif %}> Hiện cả mẫu đã ẩn</label>
-        <a class="reset" href="/">Xóa lọc</a>
+        </fieldset>
+        <div class="panelfoot"><strong class="ptitle">Bộ lọc</strong><a class="reset" href="/">Xóa lọc</a><button type="button" class="ghostbtn smallbtn foldbtn" onclick="this.closest('details').open = false" aria-label="Thu gọn bộ lọc" title="Thu gọn bộ lọc">«</button>
+          <button type="button" class="primary" onclick="this.closest('details').open = false">Xem kết quả</button></div>
       </div>
     </details>
+      <a class="btn newbtn" href="/them" aria-label="Thêm mẫu mới">{{ icon('plus', 18) }}<span>Thêm mẫu</span></a>
+    </div>
   </form>
 </header>
 <main>
   <div id="results">
     <div class="resbar">
-      <p class="count" role="status"><strong>{{ total }}</strong> mẫu{% if f.q %} cho «{{ f.q }}»{% endif %}</p>
+      <p class="count" role="status"><strong>{{ total }}</strong> mẫu{% if f.q %} cho «{{ f.q }}»{% endif %}{% if understood %} <span class="understood">(hiểu là: {{ understood|join(', ') }})</span>{% endif %}</p>
       <div class="resctl">
         <label class="sortsel"><span class="sr">Sắp xếp</span>
           <select name="sort" form="search" onchange="this.form.requestSubmit()">
-            <option value="">Mới nhất</option>
-            <option value="gia-tang" {% if sort == 'gia-tang' %}selected{% endif %}>Giá chậu tăng dần</option>
-            <option value="gia-giam" {% if sort == 'gia-giam' %}selected{% endif %}>Giá chậu giảm dần</option>
+            {% for k, name in sorts.items() %}{% if f.q or k != 'moi' %}<option value="{{ k }}" {% if sort == k %}selected{% endif %}>{{ 'Mới nhất' if k == '' and not f.q else name }}</option>{% endif %}{% endfor %}
           </select></label>
         <button type="button" class="ghostbtn smallbtn pickmode" data-pickmode>{{ icon('check', 18) }}<span class="off">Chọn nhiều</span><span class="on">Xong chọn</span></button>
       </div>
     </div>
     {% if chips %}
     <div class="fchips" aria-label="Bộ lọc đang dùng">
-      {% for c in chips %}<a class="fchip" href="{{ c.url }}" data-clear="{{ c.key }}" aria-label="Bỏ lọc {{ c.text }}">{{ c.text }} {{ icon('x', 14) }}</a>{% endfor %}
+      {% for c in chips %}<a class="fchip" href="{{ c.url }}" data-clear="{{ c.key }}" data-value="{{ c.value }}" aria-label="Bỏ lọc {{ c.text }}">{{ c.text }} {{ icon('x', 14) }}</a>{% endfor %}
       {% if chips|length > 1 %}<a class="fclear" href="/?q={{ f.q|urlencode }}" data-clear="*">Bỏ hết lọc</a>{% endif %}
     </div>
     {% endif %}
@@ -76,7 +86,7 @@
       <li class="cardwrap">
         {% if it.photo %}<button type="button" class="zoombtn" data-zoom="/img/{{ it.photo }}" data-caption="{{ it.code }}" aria-label="Phóng to ảnh {{ it.code }}">{{ icon('expand', 18) }}</button>{% endif %}
         {% if not it.hidden %}<label class="pick" title="Chọn để gửi loạt"><input type="checkbox" data-pick="{{ it.id }}" aria-label="Chọn {{ it.code }} để gửi loạt"></label>{% endif %}
-        <a class="card{% if it.hidden %} is-hidden{% endif %}" href="/p/{{ it.id }}{% if it.hidden %}/sua{% endif %}">
+        <a class="card{% if it.hidden %} is-hidden{% endif %}" title="{{ it.name }}" href="/p/{{ it.id }}{% if it.hidden %}/sua{% endif %}">
           {% if it.photo %}
           <img src="/img/{{ it.photo }}?size=thumb" alt="{{ it.code }}" loading="lazy">
           {% elif it.hidden %}
@@ -85,8 +95,8 @@
           <div class="noimg">{{ icon('image', 28) }}Chưa có ảnh<br>gửi khách</div>
           {% endif %}
           <strong>{{ it.code }}</strong>
-          <span class="name">{{ it.name }}</span>
-          {% if it.price != '—' %}<span class="price" title="Giá chậu hoa tham khảo">{{ it.price }}</span>{% else %}<span class="hint sub">Chưa có giá</span>{% endif %}
+          <span class="meta">{{ it.style or 'Chưa có kiểu' }} · {{ it.spikes }} cành</span>
+          {% if it.price != '—' %}<span class="price" title="Giá hoa tham khảo">{{ it.price }}</span>{% else %}<span class="price none">Chưa có giá</span>{% endif %}
         </a>
       </li>
       {% endfor %}
@@ -96,6 +106,7 @@
     <div class="emptybox">
       {{ icon('search', 40) }}
       <h2>Không có mẫu nào khớp{% if f.q %} «{{ f.q }}»{% endif %}</h2>
+      {% if suggestion %}<p class="suggest">Có phải bạn muốn tìm <a href="/?q={{ suggestion|urlencode }}">«{{ suggestion }}»</a>?</p>{% endif %}
       <ul class="hint">
         {% if chips %}<li>Bỏ bớt bộ lọc ở trên, hoặc <a href="/?q={{ f.q|urlencode }}" data-clear="*">bỏ hết lọc</a>.</li>{% endif %}
         {% if f.q %}<li>Thử gõ ngắn hơn: chỉ mã hoa (V3) hoặc kiểu trồng (LL, leo lũa).</li>{% endif %}

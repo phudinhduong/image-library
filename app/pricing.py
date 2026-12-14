@@ -1,15 +1,15 @@
-"""Reference price: an admin-typed formula over the pot price, the planting-style price and the plant/spike counts.
+"""Reference price (giá hoa tham khảo): an admin-typed formula over the planting-style price and the plant/spike counts.
 
 The formula is plain arithmetic (+ - * / and brackets) on the names in VARS. It is parsed with `ast` and only those
 nodes are walked, so nothing else can run. The price is computed when shown, never stored.
-A missing input (no pot price, style without a price) gives None, shown as "—" - never a guess of 0.
+A missing input (style without a price) gives None, shown as "—" - never a guess of 0.
 """
 import ast
 import operator
 
 from app import settings
 
-VARS = {"gia_chau": "Giá chậu của mẫu", "gia_kieu": "Giá kiểu trồng của mẫu",
+VARS = {"gia_kieu": "Giá kiểu trồng của mẫu",
         "so_canh": "Tổng số cành (vòi) = số cây × số vòi", "so_cay": "Tổng số cây"}
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 MAX_LEN = 200
@@ -24,7 +24,7 @@ def _tree(formula):
     try:
         tree = ast.parse(formula.strip(), mode="eval")
     except SyntaxError:
-        raise ValueError("Công thức viết sai. Ví dụ: gia_chau + gia_kieu * so_canh") from None
+        raise ValueError("Công thức viết sai. Ví dụ: gia_kieu * so_canh") from None
     for n in ast.walk(tree):
         if isinstance(n, ast.Name):
             if n.id not in VARS:
@@ -59,14 +59,14 @@ def _eval(n, v):
     return OPS[type(n.op)](_eval(n.left, v), _eval(n.right, v))
 
 
-def compute(formula, *, pot_price, style_price, flowers, extras=()):
+def compute(formula, *, style_price, flowers, extras=()):
     """Whole-VND price, or None if an input the formula uses is missing or the formula cannot be calculated.
     flowers = [(code, spikes, plants), ...]; extras = [(code, name, money per spike or None, multiplier of the style price or None)]: multipliers scale gia_kieu, money per spike is added after the formula."""
     spikes = sum(s * p for _, s, p in flowers)
     factor = 1
     for _, _, _, f in extras:
         factor *= f or 1                                     # 'nhuộm' x2: the style price is multiplied before the formula
-    values = {"gia_chau": pot_price, "gia_kieu": None if style_price is None else style_price * factor, "so_cay": sum(p for _, _, p in flowers),
+    values = {"gia_kieu": None if style_price is None else style_price * factor, "so_cay": sum(p for _, _, p in flowers),
               "so_canh": spikes}
     try:
         tree = _tree(formula)

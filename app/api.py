@@ -19,11 +19,11 @@ from app import batch, db, entry, images, quick, search
 
 # (name, label, description, on by default for a new key)
 SCOPES = [
-    ("products", "Xem mẫu", "Tìm và đọc mẫu: mã, tên, hoa, kiểu trồng, loại chậu, ghi chú", True),
+    ("products", "Xem mẫu", "Tìm và đọc mẫu: mã, tên, hoa, kiểu trồng, ghi chú", True),
     ("hidden", "Mẫu đã ẩn", "Thấy cả mẫu đã ẩn (mẫu cũ, ngừng bán)", True),
     ("photos", "Ảnh có mã", "Tải ảnh đã chèn mã và thumbnail", True),
     ("internal_photos", "Ảnh chỉ nội bộ", "Thấy cả ảnh có thiệp, tên khách. Không nên bật cho chương trình gửi ảnh cho khách", False),
-    ("catalog", "Danh mục", "Đọc danh sách kiểu trồng, loại chậu, mã hoa", True),
+    ("catalog", "Danh mục", "Đọc danh sách kiểu trồng, mã hoa", True),
     ("batch", "Gửi loạt", "Lấy ảnh và mô tả của nhiều mẫu một lần, kể cả file ZIP", True),
     ("write", "Thêm mẫu", "Tạo mẫu mới từ một dòng nhập nhanh kèm ảnh (POST nhap-nhanh). Chỉ bật cho khóa của chương trình nhận tin nhân viên", False),
     ("url_key", "Gắn khóa vào link ảnh", "Link ảnh trả về có sẵn ?key=, dùng ngay không cần header. Tiện nhưng ai có link là xem được ảnh", False),
@@ -33,10 +33,10 @@ SCOPE_NAMES = [s[0] for s in SCOPES]
 # Shown on the settings page as documentation: (path, needed scope, what it does, example query)
 ENDPOINTS = [
     ("/api/v1/ping", "", "Kiểm tra khóa, trả về tên khóa và các quyền", ""),
-    ("/api/v1/products", "products", "Tìm mẫu. Tham số: q, style, flower, pot, page (48 mẫu mỗi trang)", "?q=V3"),
+    ("/api/v1/products", "products", "Tìm mẫu như ô tìm của nhân viên (mọi chữ phải khớp, hiểu \"10 cây\", \"6 vòi\", \"dưới 500k\"). Tham số: q, style, flower, tag (nhiều giá trị cách nhau dấu phẩy = hoặc: flower=V3,A33), page (48 mẫu mỗi trang)", "?q=V3"),
     ("/api/v1/products/{mã hoặc id}", "products", "Một mẫu theo mã (V3-LL-9001) hoặc id", ""),
     ("/api/v1/photos/{mã ảnh}", "photos", "File ảnh có mã (JPG). Thêm ?size=thumb để lấy ảnh nhỏ", ""),
-    ("/api/v1/catalog", "catalog", "Danh sách kiểu trồng, loại chậu, mã hoa", ""),
+    ("/api/v1/catalog", "catalog", "Danh sách kiểu trồng, mã hoa", ""),
     ("/api/v1/batch", "batch", "Nhiều mẫu một lần: codes=mã1,mã2 ; photos=main (ảnh chính) hoặc all", "?codes=V3-LL-9001&photos=main"),
     ("/api/v1/nhap-nhanh", "write", "POST (multipart): text, message_id, sender, photos, dry_run=1 chỉ đọc và xem trước. 201 = đã tạo, 200 = đọc xong hoặc tin này đã tạo rồi, 422 = lỗi (errors)", ""),
     ("/api/v1/batch.zip", "batch", "Như trên nhưng trả về file ZIP (ảnh và mo-ta.txt)", "?codes=V3-LL-9001"),
@@ -126,7 +126,6 @@ def product_json(f, scopes, base, token):
 
     out = {"id": r["id"], "code": r["code"], "name": f["name"],
            "style": {"code": r["style"], "name": r["style_name"]},
-           "pot_type": {"code": r["pot_type"], "name": r["pot_name"]} if r["pot_type"] else None,
            "maker": {"code": r["maker"], "name": r["maker_name"]} if r["maker"] else None,
            "flowers": [{"code": c, "spikes": s, "plants": p, "label": search.flower_token(c, s), "color": f["colors"].get(c, "")}
                        for c, s, p in f["flowers"]],
@@ -164,12 +163,12 @@ def register(app, get_conn, photos_root):
         return {"ok": True, "key": key["name"], "scopes": sorted(key["scopes"])}
 
     @app.get("/api/v1/products")
-    def products(request: Request, q: str = "", style: str = "", flower: str = "", pot: str = "",
+    def products(request: Request, q: str = "", style: str = "", flower: str = "",
                  tag: str = "", plants: int | None = None,
                  spikes: int | None = None, page: int = Query(1, ge=1),
                  key=Depends(current_key), conn=Depends(get_conn)):
         need(key, "products")
-        items, total = search.search(conn, q=q, style=style, flower=flower, pot_type=pot, page=page, tag=tag, plants=plants, spikes=spikes,
+        items, total = search.search(conn, q=q, style=style, flower=flower, page=page, tag=tag, plants=plants, spikes=spikes,
                                      show_hidden="hidden" in key["scopes"])
         facts = search.facts(conn, [it["id"] for it in items])
         return {"total": total, "page": page, "page_size": search.PAGE_SIZE,
@@ -204,7 +203,6 @@ def register(app, get_conn, photos_root):
         need(key, "catalog")
         opts = search.filter_options(conn)
         return {"styles": [{"code": c, "name": n} for c, n in opts["styles"]],
-                "pot_types": [{"code": c, "name": n} for c, n in opts["pot_types"]],
                 "flowers": opts["flowers"],
                 "tags": [{"code": c, "name": n} for c, n in opts["tags"]]}
 
@@ -254,7 +252,7 @@ def register(app, get_conn, photos_root):
                 return JSONResponse({"errors": errors}, status_code=422)
             try:
                 pid, code = db.create_arrangement(conn, [tuple(x) for x in parsed["flowers"]], parsed["style"],
-                                                  pot_type=parsed["pot_type"], note=parsed["note"] or None,
+                                                  note=parsed["note"] or None,
                                                   maker=parsed["maker"], extras=parsed["extras"])
                 conn.execute("INSERT INTO quick_entry (message_id, product_id, text, sender) VALUES (?,?,?,?)",
                              (message_id, pid, text, sender))

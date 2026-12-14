@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import db, images, search
+from app import settings, db, images, search
 from app.main import create_app
 
 
@@ -26,8 +26,8 @@ class Base(unittest.TestCase):
         self.client = TestClient(create_app(root / "kho.db", self.photos))
         self.conn = db.connect(root / "kho.db")
         self.addCleanup(self.conn.close)
-        self.a, self.ca = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", pot_type="BT", pot_price=3000000, note="khai truong")
-        self.b, self.cb = db.create_arrangement(self.conn, [("HPT", 2, 5)], "TC", pot_price=1000000)
+        self.a, self.ca = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL", note="khai truong")
+        self.b, self.cb = db.create_arrangement(self.conn, [("HPT", 2, 5)], "TC")
         self.c, self.cc = db.create_arrangement(self.conn, [("A33", 1, 2)], "TT")      # no price
 
     def codes(self, **kw):
@@ -36,13 +36,15 @@ class Base(unittest.TestCase):
 
 class Filters(Base):
     def test_sort_by_price_puts_unpriced_last(self):
+        settings.put(self.conn, "price_formula", "gia_kieu * so_canh")       # sorts by the flower reference price
+        self.conn.execute("UPDATE category SET price = CASE code WHEN 'LL' THEN 1000000 WHEN 'TC' THEN 100000 END WHERE kind = 'style'")
         self.assertEqual(self.codes(sort="gia-tang"), [self.cb, self.ca, self.cc])
         self.assertEqual(self.codes(sort="gia-giam"), [self.ca, self.cb, self.cc])
         self.assertEqual(self.codes(), [self.cc, self.cb, self.ca])
 
-    def test_search_finds_note_and_pot_type(self):
+    def test_search_finds_note(self):
         self.assertEqual(self.codes(q="khai trương"), [self.ca])
-        self.assertEqual(self.codes(q="bát tràng"), [self.ca])
+        self.assertEqual(self.codes(q="bát tràng"), [])                     # pot type is gone
 
     def test_plants_and_spikes(self):
         self.assertEqual(self.codes(plants=5), [self.cb])
@@ -63,29 +65,9 @@ class Filters(Base):
         self.assertEqual(r.status_code, 200)
 
 
-class BulkPriceAndCsv(Base):
-    def post(self, **data):
-        data = {"ids": f"{self.a},{self.b},{self.c}", "mode": "pct", "value": "10", **data}
-        return self.client.post("/gia-hang-loat", data=data, follow_redirects=False)
-
-    def price(self, pid):
-        return self.conn.execute("SELECT pot_price FROM product WHERE id = ?", (pid,)).fetchone()[0]
-
-    def test_preview_changes_nothing(self):
-        r = self.post()
-        self.assertEqual(r.status_code, 200)
-        self.assertIn("3.300.000", r.text)
-        self.assertEqual(self.price(self.a), 3000000)
-
-    def test_percent_applies_rounded_and_skips_unpriced(self):
-        self.assertEqual(self.post(confirm="1").status_code, 303)
-        self.assertEqual((self.price(self.a), self.price(self.b), self.price(self.c)), (3300000, 1100000, None))
-        self.assertIn("3000000 → 3300000", self.client.get(f"/p/{self.a}/sua").text)
-
-    def test_set_price_and_bad_input(self):
-        self.post(mode="set", value="1.500.000", confirm="1")
-        self.assertEqual((self.price(self.a), self.price(self.c)), (1500000, 1500000))
-        self.assertEqual(self.post(value="abc").status_code, 422)
+class Csv(Base):
+    def test_bulk_pot_price_page_is_gone(self):
+        self.assertEqual(self.client.get("/gia-hang-loat").status_code, 404)
 
     def test_csv_has_header_bom_and_rows(self):
         r = self.client.get("/xuat-csv")

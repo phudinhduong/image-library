@@ -1,6 +1,6 @@
 // Internal table: choose columns (remembered in this browser). Row ticks are handled by app.js (data-pick).
 (() => {
-  const KEY = 'kho.cols', boxes = [...document.querySelectorAll('input[data-col]')];
+  const KEY = 'kho.cols2', boxes = [...document.querySelectorAll('input[data-col]')];
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
   const apply = () => {
@@ -44,13 +44,10 @@
   if (!table) return;
   const say = (t, err) => { msg.textContent = t; msg.classList.toggle('err', !!err); };
   const cells = () => [...table.querySelectorAll('td.edit:not([hidden])')];
-  const money = n => n === '' || n == null ? '' : Number(n).toLocaleString('vi-VN');
   const show = (td, raw) => {
     td.dataset.raw = raw ?? '';
-    if (td.dataset.col === 'note') {
-      td.replaceChildren(Object.assign(document.createElement('span'), { className: 'note', title: td.dataset.raw,
-        textContent: td.dataset.raw.length > 40 ? td.dataset.raw.slice(0, 39) + '…' : td.dataset.raw }));
-    } else td.textContent = money(td.dataset.raw);
+    td.replaceChildren(Object.assign(document.createElement('span'), { className: 'note', title: td.dataset.raw,
+      textContent: td.dataset.raw.length > 40 ? td.dataset.raw.slice(0, 39) + '…' : td.dataset.raw }));
   };
   const neighbour = (td, dr, dc) => {
     const tr = td.parentElement, col = [...tr.children].indexOf(td);
@@ -68,9 +65,8 @@
 
   function open(td, first) {
     if (td.classList.contains('editing')) return;
-    const note = td.dataset.col === 'note';
-    const inp = Object.assign(document.createElement('input'), { value: first ?? td.dataset.raw, inputMode: note ? 'text' : 'numeric' });
-    inp.setAttribute('aria-label', note ? 'Ghi chú' : 'Giá chậu');
+    const inp = Object.assign(document.createElement('input'), { value: first ?? td.dataset.raw });
+    inp.setAttribute('aria-label', 'Ghi chú');
     td.classList.add('editing');
     td.replaceChildren(inp);
     inp.focus();

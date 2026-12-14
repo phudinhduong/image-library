@@ -9,11 +9,8 @@
   <h1>{{ p.code }}</h1>
   <p class="name">{{ p.name }}</p>
   {% if p.tags %}<p class="tags">{% for t in p.tags %}<span class="badge">{{ t }}</span> {% endfor %}</p>{% endif %}
-  {% if p.maker %}<p class="hint">Thợ làm: {{ p.maker }}</p>{% endif %}
   <dl class="prices">
-    <div><dt>Giá hoa tham khảo</dt><dd>{{ p.flower_price }}</dd></div>
-    <div><dt>Giá chậu</dt><dd>{{ p.pot_price }}</dd></div>
-    <div class="total"><dt>Giá chậu hoa tham khảo</dt><dd>{{ p.ref_price }}</dd></div>
+    <div class="total"><dt>Giá hoa tham khảo</dt><dd>{{ p.flower_price }}</dd></div>
   </dl>
 
   {% for code in p.photos %}
@@ -28,11 +25,11 @@
 
   <table class="flowers">
     <caption>Hoa</caption>
-    <thead><tr><th>Mã hoa</th><th>Màu</th><th>Số cây</th><th>Vòi / cây</th></tr></thead>
+    <thead><tr><th>Mã hoa</th><th>Màu</th><th>Số cành/cây/vòi</th></tr></thead>
     <tbody>
-      {% for f in p.flowers %}<tr><td>{{ f.token }}</td><td>{{ f.color or "—" }}</td><td>{{ f.plants }}</td><td>{{ f.spikes }}</td></tr>{% endfor %}
+      {% for f in p.flowers %}<tr><td>{{ f.token }}</td><td>{{ f.color or "—" }}</td><td>{{ f.plants * f.spikes }}</td></tr>{% endfor %}
     </tbody>
-    <tfoot><tr><td colspan="2">Tổng</td><td>{{ p.plants }} cây</td><td>{{ p.spikes }} vòi</td></tr></tfoot>
+    <tfoot><tr><td colspan="2">Tổng</td><td>{{ p.spikes }}</td></tr></tfoot>
   </table>
   {% if p.note %}<p class="note">{{ p.note }}</p>{% endif %}
   <div class="actbar">

@@ -20,7 +20,7 @@ ITER = 200_000
 MAX_FAILS = 5
 LOCK_SECONDS = 300
 # Pages only the admin may open (prefix match).
-ADMIN_PATHS = ("/cau-hinh-anh", "/cau-hinh-api", "/danh-muc", "/he-thong", "/thung-rac", "/gia-hang-loat", "/xuat-csv",
+ADMIN_PATHS = ("/cau-hinh-anh", "/cau-hinh-api", "/danh-muc", "/he-thong", "/thung-rac", "/xuat-csv",
                "/tai-khoan", "/cong-thuc-gia")
 PUBLIC_PATHS = ("/dang-nhap", "/healthz", "/static/", "/api/v1/", "/logo.png")     # the login page shows the shop logo
 DEFAULT_USERS = (("admin", "Admin", "admin@123456", "admin"), ("user", "Nhân viên", "user@123", "staff"))
@@ -110,15 +110,18 @@ def login(conn, username, password):
     if u is None or not u["active"]:
         _check_hash("00$00", password)                                   # same time as a real check
         return None, "Sai tên đăng nhập hoặc mật khẩu."
-    if u["locked_until"] > time.time():
-        minutes = max(1, round((u["locked_until"] - time.time()) / 60))
+    now = int(time.time())
+    claimed = conn.execute(                                              # one statement: the 5th claim also sets the lock
+        "UPDATE app_user SET locked_until = CASE WHEN failed + 1 >= ? THEN ? ELSE 0 END,"
+        " failed = CASE WHEN failed + 1 >= ? THEN 0 ELSE failed + 1 END WHERE id = ? AND locked_until <= ? RETURNING id",
+        (MAX_FAILS, now + LOCK_SECONDS, MAX_FAILS, u["id"], now)).fetchall()
+    if not claimed:
+        until = conn.execute("SELECT locked_until FROM app_user WHERE id = ?", (u["id"],)).fetchone()[0]
+        minutes = max(1, round((until - now) / 60))
         return None, f"Nhập sai nhiều lần nên tài khoản đang bị khóa. Thử lại sau khoảng {minutes} phút."
     if _check_hash(u["password_hash"], password):
         conn.execute("UPDATE app_user SET failed = 0, locked_until = 0 WHERE id = ?", (u["id"],))
         return u, None
-    failed = u["failed"] + 1
-    conn.execute("UPDATE app_user SET failed = ?, locked_until = ? WHERE id = ?",
-                 (0 if failed >= MAX_FAILS else failed, int(time.time()) + LOCK_SECONDS if failed >= MAX_FAILS else 0, u["id"]))
     return None, f"Sai tên đăng nhập hoặc mật khẩu. Sai {MAX_FAILS} lần liên tiếp sẽ bị khóa {LOCK_SECONDS // 60} phút."
 
 

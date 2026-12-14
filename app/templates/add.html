@@ -63,14 +63,14 @@
       <div id="quickpane" hidden>
         <label>Gõ hoặc dán một dòng (xem các ví dụ bên dưới)
           <textarea id="quicktext" rows="5" aria-describedby="quickhint" autocapitalize="off" spellcheck="false"></textarea></label>
-        <p class="hint" id="quickhint">Cách nhau bằng dấu <code>-</code> hoặc dấu phẩy. Hoa: mã + số <code>bầu</code>/<code>cây</code>; <code>mini</code> hoặc <code>2v</code> là 2 vòi, không ghi là 1 vòi. Nhiều hoa nối bằng <code>+</code>. Thêm kiểu trồng, thợ, <code>thiệp</code>.</p>
+        <p class="hint" id="quickhint">Cách nhau bằng dấu <code>-</code> hoặc dấu phẩy. Hoa: mã + số <code>bầu</code>/<code>cây</code>; <code>mini</code> hoặc <code>2v</code> là 2 vòi, không ghi là 1 vòi. Nhiều hoa nối bằng <code>+</code>. Thêm kiểu trồng, <code>thiệp</code>.</p>
         <details class="qex" open>
           <summary>Ví dụ (bấm một dòng để điền thử)</summary>
           <ul>
-            <li><button type="button" data-ex="242 - 4 bầu - tc - anh khanh"><code>242 - 4 bầu - tc - anh khanh</code></button> hoa 242, 4 cây, tiểu cảnh, thợ Khánh</li>
+            <li><button type="button" data-ex="242 - 4 bầu - tc"><code>242 - 4 bầu - tc</code></button> hoa 242, 4 cây, tiểu cảnh</li>
             <li><button type="button" data-ex="V3 2 vòi - 3 cây - ll"><code>V3 2 vòi - 3 cây - ll</code></button> hoa 2 vòi (<code>2v</code> hoặc <code>mini</code> cũng được), leo lũa</li>
             <li><button type="button" data-ex="1068 2v - 3 cây - ll"><code>1068 2v - 3 cây - ll</code></button> mã hoa toàn số cũng được: hoa 1068, 2 vòi, 3 cây (mã mẫu <code>1068-LL-18001</code>, không ghi 2v)</li>
-            <li><button type="button" data-ex="3 - 11 cây&#10;S22 M - 11 cây&#10;243 - 6 cây&#10;Tt - anh Hợp"><code>3 - 11 cây ⏎ S22 M - 11 cây ⏎ 243 - 6 cây ⏎ Tt - anh Hợp</code></button> mỗi hoa một dòng (hoặc nối bằng <code>+</code>), dòng cuối là kiểu trồng và thợ; số trơn như <code>3</code>, <code>243</code> là mã hoa</li>
+            <li><button type="button" data-ex="3 - 11 cây&#10;S22 M - 11 cây&#10;243 - 6 cây&#10;Tt"><code>3 - 11 cây ⏎ S22 M - 11 cây ⏎ 243 - 6 cây ⏎ Tt</code></button> mỗi hoa một dòng (hoặc nối bằng <code>+</code>), dòng cuối là kiểu trồng; số trơn như <code>3</code>, <code>243</code> là mã hoa</li>
             <li><button type="button" data-ex="V3 x5 - tt"><code>V3 x5 - tt</code></button> <code>x5</code> = 5 cây, truyền thống</li>
             <li><button type="button" data-ex="S22 M x3 - ll"><code>S22 M x3 - ll</code></button> mã hoa có chữ phía sau, tự nối thành <code>S22M</code></li>
             <li><button type="button" data-ex="V3 x5 + A33 x10 - tt - chị lan"><code>V3 x5 + A33 x10 - tt - chị lan</code></button> nhiều loại hoa nối bằng <code>+</code>, mã sẽ là MIX</li>
@@ -108,13 +108,6 @@
 
     <fieldset>
       <legend>Thông tin thêm <span class="opt">sửa sau được</span></legend>
-      <label>Thợ làm
-        <select name="maker">
-          <option value="">Chưa ghi</option>
-          {% for code, name in opts.makers %}<option value="{{ code }}" {% if form.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-        </select>
-      </label>
-
       <label><span>Ghi chú</span>
         <textarea name="note" rows="2" aria-describedby="notehint">{{ form.note }}</textarea></label>
       <p class="hint" id="notehint">Ví dụ: hoa trắng viền tím, có nơ đỏ</p>

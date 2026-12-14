@@ -21,7 +21,7 @@ def add_pot_model(conn, code="BOM85"):
 class Migrate(unittest.TestCase):
     def test_idempotent_and_seeded(self):
         conn = fresh()
-        self.assertEqual(db.migrate(conn), 19)          # second run changes nothing
+        self.assertEqual(db.migrate(conn), 20)          # second run changes nothing
         self.assertEqual(conn.execute("SELECT qty_multiplier FROM collection WHERE code='lan'").fetchone()[0], 3)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM category WHERE kind='style'").fetchone()[0], 3)
 
@@ -64,7 +64,7 @@ class Arrangement(unittest.TestCase):
         with self.assertRaises(ValueError):
             db.create_arrangement(self.conn, [("V3", 1, 1)], "ZZ")
         with self.assertRaises(ValueError):
-            db.create_arrangement(self.conn, [("V3", 1, 1)], "TC", maker="ZZ")
+            db.create_arrangement(self.conn, [("V3", 1, 1)], "TC", extras=["ZZ"])
 
     def test_failed_insert_rolls_back_counter(self):
         with self.assertRaises(sqlite3.IntegrityError):                                 # duplicate flower line
@@ -147,7 +147,7 @@ class Backup(unittest.TestCase):
         copy = sqlite3.connect(path)
         self.addCleanup(copy.close)
         self.assertEqual(copy.execute("SELECT code FROM product").fetchone()[0], "V3-TC-9001")
-        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 19)
+        self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 20)
 
     def test_same_day_replaces_and_old_copies_are_pruned(self):
         day = date(2026, 11, 1)

@@ -83,13 +83,6 @@
 
     <fieldset>
       <legend>Thông tin <span class="opt">có thể sửa</span></legend>
-      <label>Thợ làm
-        <select name="maker">
-          <option value="">Chưa ghi</option>
-          {% for code, name in opts.makers %}<option value="{{ code }}" {% if f.maker == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-        </select>
-      </label>
-
       <label><span>Ghi chú</span>
         <textarea name="note" rows="2">{{ f.note }}</textarea></label>
     </fieldset>

@@ -286,6 +286,27 @@
     catch { say('Không chép được, hãy bôi đen và chép tay'); }
   });
 
+  // "Tải tất cả" on the detail page: each photo as its own JPG, a little apart so the browser keeps every one.
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-download-all]');
+    if (!b) return;
+    for (const code of b.dataset.downloadAll.split(',')) {
+      Object.assign(document.createElement('a'), { href: '/img/' + code, download: code + '.jpg' }).click();
+      await new Promise(r => setTimeout(r, 400));
+    }
+    say('Đã tải ' + b.dataset.downloadAll.split(',').length + ' ảnh. Nếu trình duyệt hỏi "tải nhiều tệp", hãy bấm Cho phép.');
+  });
+
+  // Copy the main photo to paste (Ctrl+V) into Zalo. Browsers only take PNG here, and only on HTTPS or localhost.
+  async function copyImage(blob) {
+    const png = (async () => {
+      const bmp = await createImageBitmap(await blob);
+      const cv = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
+      cv.getContext('2d').drawImage(bmp, 0, 0);
+      return new Promise(r => cv.toBlob(r, 'image/png'));
+    })();
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);   // a promise inside: Safari needs write() right in the tap
+  }
   // Send photos: Web Share on phones (HTTPS only); on desktop copy the main photo so it can be pasted into Zalo.
   const share = $('#share');
   if (share) share.addEventListener('click', async () => {
@@ -299,11 +320,7 @@
     }
     if (navigator.clipboard && window.ClipboardItem) {        // Chrome only accepts image/png here
       try {
-        const bmp = await createImageBitmap(blobs[0]);
-        const cv = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
-        cv.getContext('2d').drawImage(bmp, 0, 0);
-        const png = await new Promise(r => cv.toBlob(r, 'image/png'));
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        await copyImage(blobs[0]);
         say(files.length > 1 ? 'Đã chép ảnh đầu tiên. Gửi nhiều ảnh trên máy tính: bấm "Tải ZIP".' : 'Đã chép ảnh chính, dán (Ctrl+V) vào Zalo');
         return;
       } catch { /* fall through to the hint */ }

@@ -79,6 +79,62 @@ def compute(formula, *, style_price, flowers, extras=()):
         return None
 
 
+SYMBOLS = {ast.Add: ("+", 1), ast.Sub: ("−", 1), ast.Mult: ("×", 2), ast.Div: ("÷", 2)}
+
+
+def _show(n, words):
+    """The formula written with the product's numbers: 'gia_kieu * so_canh' -> '100.000 đ × 20 cành'."""
+    if isinstance(n, ast.Expression):
+        return _show(n.body, words)
+    if isinstance(n, ast.Name):
+        return words[n.id]
+    if isinstance(n, ast.Constant):
+        return f"{n.value:,}".replace(",", ".")
+    if isinstance(n, ast.UnaryOp):
+        return ("−" if isinstance(n.op, ast.USub) else "") + _show(n.operand, words)
+    sym, rank = SYMBOLS[type(n.op)]
+
+    def side(child, right):
+        text = _show(child, words)
+        if isinstance(child, ast.BinOp):
+            r = SYMBOLS[type(child.op)][1]
+            if r < rank or (right and r == rank and sym in ("−", "÷")):
+                return f"({text})"
+        return text
+    return f"{side(n.left, False)} {sym} {side(n.right, True)}"
+
+
+def explain(formula, *, style_price, style_name, flowers, extras=()):
+    """Lines showing how compute() reached its price (detail page), or what is missing when there is none."""
+    spikes, plants = sum(s * p for _, s, p in flowers), sum(p for _, _, p in flowers)
+    try:
+        tree = _tree(formula)
+    except ValueError:
+        return ["Công thức giá đang lỗi: admin sửa ở Công thức giá"]
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    lines, factor = [], 1
+    if "gia_kieu" in used:
+        if style_price is None:
+            lines.append(f"Kiểu {style_name or '(chưa chọn)'} chưa có giá 1 cành: admin nhập ở Danh mục")
+        else:
+            line = f"Giá 1 cành {style_name}: {money(style_price)}"
+            for _, name, _, f in extras:
+                if f:
+                    factor *= f
+                    line += f" × {f:g} ({name})"
+            lines.append(line + (f" = {money(round(style_price * factor))}" if factor != 1 else ""))
+    total = compute(formula, style_price=style_price, flowers=flowers, extras=extras)
+    words = {"gia_kieu": money(None if style_price is None else round(style_price * factor)),
+             "so_canh": f"{spikes} cành", "so_cay": f"{plants} cây"}
+    adds = [(name, price) for _, name, price, _ in extras if price]
+    if total is not None:
+        lines.append(f"{_show(tree, words)} = {money(total - sum(p for _, p in adds) * spikes)}")
+    for name, price in adds:
+        lines.append(f"+ {name}: {money(price)} × {spikes} cành = {money(price * spikes)}")
+    lines += [f"{name} chưa có giá: admin nhập ở Danh mục" for _, name, price, f in extras if price is None and f is None]
+    return lines
+
+
 def formula(conn):
     return settings.get(conn, "price_formula")
 

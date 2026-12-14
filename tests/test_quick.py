@@ -25,7 +25,7 @@ class Base(unittest.TestCase):
         self.client = TestClient(create_app(self.db_path, self.photos))
         self.conn = db.connect(self.db_path)
         self.addCleanup(self.conn.close)
-        self.conn.execute("INSERT INTO category (kind, code, name) VALUES ('maker','KH','Khánh'),('maker','LAN','Lan'),('flower','V3','Trắng')")
+        self.conn.execute("INSERT INTO category (kind, code, name) VALUES ('flower','V3','Trắng')")
 
     def parse(self, text):
         return quick.parse(self.conn, text)
@@ -34,12 +34,12 @@ class Base(unittest.TestCase):
 class Parse(Base):
     def test_plan_examples(self):
         r = self.parse("242 - 4 bầu - tc - anh khanh")
-        self.assertEqual((r["flowers"], r["style"], r["maker"], r["code"], r["errors"]), ([["242", 1, 4]], "TC", "KH", "242-TC-12001", []))
+        self.assertEqual((r["flowers"], r["style"], r["note"], r["code"], r["errors"]), ([["242", 1, 4]], "TC", "anh khanh", "242-TC-12001", []))
         self.assertEqual(r["warnings"], ["Mã hoa mới: 242 (chưa có màu)"])
         r = self.parse("V3 x5 + A33 x10 - tt - chị lan")
-        self.assertEqual((r["flowers"], r["style"], r["maker"], r["errors"]),
-                         ([["V3", 1, 5], ["A33", 1, 10]], "TT", "LAN", []))
-        r = self.parse("V3 2v x3 - ll - khanh - thiệp sinh nhật")
+        self.assertEqual((r["flowers"], r["style"], r["note"], r["errors"]),
+                         ([["V3", 1, 5], ["A33", 1, 10]], "TT", "chị lan", []))
+        r = self.parse("V3 2v x3 - ll - thiệp sinh nhật")
         self.assertEqual((r["flowers"], r["internal"], r["note"], r["errors"]), ([["V3", 2, 3]], True, "thiệp sinh nhật", []))
 
     def test_count_and_price_spellings(self):
@@ -55,7 +55,7 @@ class Parse(Base):
         for text in ("3 - 11 cây" + chr(10) + "S22 M - 11 cây" + chr(10) + "243 - 6 cây" + chr(10) + "tt - anh khanh",
                      "3 - 11 cây + S22 M - 11 cây + 243 - 6 cây - tt - anh khanh"):
             r = self.parse(text)
-            self.assertEqual((r["flowers"], r["style"], r["maker"], r["errors"]), (want, "TT", "KH", []), text)
+            self.assertEqual((r["flowers"], r["style"], r["errors"]), (want, "TT", []), text)
 
     def test_spikes(self):
         for t in ("242 mini 4 bầu", "242 mini x4", "mini 242 4 cây", "242 - mini - 4 bầu", "242 2v 4 cây", "242 2 vòi 4 bầu", "242mini x4"):
@@ -67,8 +67,8 @@ class Parse(Base):
     def test_errors_and_warnings(self):
         self.assertIn("Thiếu kiểu trồng (TT/TC/LL)", self.parse("V3 x4 - khanh")["errors"])
         self.assertTrue(any("500" in e for e in self.parse("V3 x4 - ll - 500")["errors"]))        # a bare number is never guessed
-        self.assertIn("Không có thợ tên hung. Thêm ở /danh-muc", self.parse("V3 x4 - ll - anh Hưng")["errors"])
-        self.assertIn("Chưa có thợ làm", self.parse("V3 x4 - ll")["warnings"])
+        r = self.parse("V3 x4 - ll - anh Hưng")                                                    # no maker list: the name stays as a note, no warning
+        self.assertEqual((r["note"], r["errors"], r["warnings"]), ("anh Hưng", [], []))
         r = self.parse("V3 x4 - ll - khach dat tet")                                                # unknown part becomes a note
         self.assertEqual(r["note"], "khach dat tet")
         self.assertTrue(r["warnings"] and not r["errors"])
@@ -76,30 +76,25 @@ class Parse(Base):
         self.assertTrue(self.parse("")["errors"])
 
     def test_catalog_is_read_fresh(self):
-        self.assertEqual(self.parse("V3 x1 - ll - kh")["maker"], "KH")
-        self.conn.execute("INSERT INTO category (kind, code, name) VALUES ('maker','HG','Hùng')")
-        self.assertEqual(self.parse("V3 x1 - ll - a hùng")["maker"], "HG")
+        self.assertIsNone(self.parse("V3 x1 - zz")["style"])
+        self.conn.execute("INSERT INTO category (kind, code, name) VALUES ('style','ZZ','Mới')")
+        self.assertEqual(self.parse("V3 x1 - zz")["style"], "ZZ")
 
 
 class Screen(Base):
     def test_fill_endpoint(self):
-        j = self.client.post("/them/doc-nhanh", data={"text": "V3 x3 - ll - kh"}).json()
-        self.assertEqual((j["flowers"], j["maker"], j["colors"]), ([["V3", 1, 3]], "KH", {"V3": "Trắng"}))
+        j = self.client.post("/them/doc-nhanh", data={"text": "V3 x3 - ll"}).json()
+        self.assertEqual((j["flowers"], j["style"], j["colors"]), ([["V3", 1, 3]], "LL", {"V3": "Trắng"}))
         self.assertIn('id="quicktext"', self.client.get("/them").text)
 
-    def test_maker_saved_listed_and_colour_shown(self):
-        r = self.client.post("/them", data={"style": "LL", "maker": "KH", "flower_code": ["v3"], "flower_spikes": ["1"],
+    def test_colour_shown_and_searchable(self):
+        r = self.client.post("/them", data={"style": "LL", "flower_code": ["v3"], "flower_spikes": ["1"],
                                             "flower_plants": ["3"]}, follow_redirects=False)
         pid = int(r.headers["location"].rsplit("/", 1)[1].split("?")[0])
         page = self.client.get(f"/p/{pid}").text
-        self.assertNotIn("Khánh", page)                                         # maker hidden on the detail page
         self.assertIn("Trắng", page)
         self.assertEqual(self.client.get("/", params={"q": "trang"}).text.count(f"/p/{pid}"), 1)   # search by colour
-        self.assertEqual(self.client.get("/", params={"q": "khanh"}).text.count(f"/p/{pid}"), 1)   # and by maker
-        version = self.conn.execute("SELECT COALESCE(updated_at, '') FROM product WHERE id = ?", (pid,)).fetchone()[0]
-        self.client.post(f"/p/{pid}/sua", data={"maker": "LAN", "version": version})
-        self.assertEqual(self.conn.execute("SELECT maker FROM product WHERE id = ?", (pid,)).fetchone()[0], "LAN")
-        self.assertEqual(self.conn.execute("SELECT action FROM change_log WHERE product_id = ?", (pid,)).fetchone()[0], "maker")
+        self.assertNotIn("Thợ làm", self.client.get("/").text + self.client.get("/them").text + self.client.get(f"/p/{pid}/sua").text)
 
     def test_new_flower_code_joins_the_colour_list(self):
         db.create_arrangement(self.conn, [("A33", 1, 2)], "LL")
@@ -119,6 +114,8 @@ class Extras(Base):
         j = quick.parse(self.conn, "v3 - 3 cây - ll - uốn cành - nhuộm")
         self.assertEqual((j["errors"], j["extras"]), ([], ["UON", "NHUOM"]))
         self.assertEqual(quick.parse(self.conn, "v3 - 3 cây - ll")["extras"], [])
+        j = quick.parse(self.conn, "v3 x3 - ll - chậu nhuộm men xanh đẹp")             # the rest of the part keeps its accents
+        self.assertEqual((j["extras"], j["note"]), (["NHUOM"], "chậu men xanh đẹp"))
 
     def test_catalog_saves_factor_and_money(self):
         from app import catalog
@@ -163,7 +160,7 @@ class WriteApi(Base):
         self.assertEqual(r.status_code, 201, r.text)
         j = r.json()
         self.assertEqual((j["code"], j["photos"]), ("V3-LL-9001", ["V3-LL-9001_1"]))
-        self.assertEqual(self.conn.execute("SELECT maker FROM product WHERE id = ?", (j["id"],)).fetchone()[0], "KH")
+        self.assertEqual(self.conn.execute("SELECT note FROM product WHERE id = ?", (j["id"],)).fetchone()[0], "khanh")   # 'khanh' is a note now
         self.assertEqual(self.conn.execute("SELECT shareable FROM photo").fetchone()[0], 0)          # "thiệp" = internal photo
         log = self.conn.execute("SELECT action, ip FROM change_log WHERE product_id = ?", (j["id"],)).fetchone()
         self.assertEqual(tuple(log), ("quick_created", "api:Javis:Hoa"))

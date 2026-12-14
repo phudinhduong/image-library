@@ -25,11 +25,11 @@ class WebCase(unittest.TestCase):
 class Layout(WebCase):
     def test_every_page_has_header_nav_and_footer(self):
         pid, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL")
-        for url, current in (("/", "Tra cứu"), (f"/p/{pid}", "Tra cứu"), ("/them", "Thêm"), ("/danh-muc", "Quản trị"),
+        for url, current in (("/", "Tra cứu"), (f"/p/{pid}", "Tra cứu"), ("/danh-muc", "Quản trị"),
                              ("/he-thong", "Quản trị"), ("/huong-dan", "Quản trị")):
             r = self.client.get(url)
             self.assertEqual(r.status_code, 200, url)
-            for href in ('href="/"', 'href="/them"', 'href="/danh-muc"', 'href="/he-thong"', 'href="/huong-dan"'):
+            for href in ('href="/"', 'href="/danh-muc"', 'href="/he-thong"', 'href="/huong-dan"'):
                 self.assertIn(href, r.text, (url, href))
             self.assertIn('<header class="site">', r.text)
             self.assertIn('<footer class="site-foot">', r.text)

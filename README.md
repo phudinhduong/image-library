@@ -63,18 +63,18 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 
 1. Tắt server bằng `powershell -File scripts\stop_server.ps1`, chép code mới đè lên (không đụng `data\`, `photos\`, `.venv\`).
 2. `.venv\Scripts\pip install -r requirements.txt`
-3. Bật lại: `Start-ScheduledTask KhoAnhLan-Server`. Cấu trúc CSDL tự nâng cấp khi khởi động; nên chạy `scriptsackup.bat` trước.
+3. Bật lại: `Start-ScheduledTask KhoAnhLan-Server`. Cấu trúc CSDL tự nâng cấp khi khởi động; nên chạy `scripts\backup.bat` trước.
 
 ### Mật khẩu chủ
 
 **Mọi trang đều cần đăng nhập** ở `/dang-nhap` (nhớ 30 ngày), trừ `/healthz` và `/api/v1` (API dùng khóa API riêng). Có hai vai trò:
 
-- **Nhân viên** (`staff`): tra cứu, gửi ảnh, thêm mẫu, nhập nhanh, sửa mẫu (ghi chú, thợ, chậu, thẻ, ảnh), xem giá tham khảo và giá chậu nhưng không sửa giá.
-- **Admin**: làm được tất cả, gồm sửa giá chậu, ẩn mẫu, xóa ảnh, `/danh-muc` (kể cả giá kiểu trồng), `/cong-thuc-gia`, `/tai-khoan`, `/cau-hinh-*`, `/he-thong`, `/thung-rac`, `/gia-hang-loat`, `/xuat-csv`.
+- **Nhân viên** (`staff`): tra cứu, gửi ảnh, thêm mẫu, nhập nhanh, sửa mẫu (ghi chú, thẻ, kiểu trồng, điều chỉnh giá, ảnh), xem giá tham khảo nhưng không sửa giá.
+- **Admin**: làm được tất cả, gồm ẩn mẫu, xóa ảnh, `/danh-muc` (kể cả giá kiểu trồng và điều chỉnh giá), `/cong-thuc-gia`, `/tai-khoan`, `/cau-hinh-*`, `/he-thong`, `/thung-rac`, `/xuat-csv`.
 
 **Tài khoản có sẵn** (tạo lúc chạy lần đầu): `admin` / `admin@123456` và `user` / `user@123`. **Hãy đổi mật khẩu** (bấm tên ở góc phải trên, hoặc admin đổi ở `/tai-khoan`) trước khi mở máy ra ngoài mạng nội bộ. Admin thêm tài khoản riêng cho từng nhân viên ở `/tai-khoan` để nhật ký ghi đúng người sửa. Khóa tài khoản hoặc đổi mật khẩu thì người đó bị đăng xuất. Quên mật khẩu admin: bấm đúp `scripts\dat_mat_khau.bat` (hoặc `python -m app.auth reset admin`). Nhập sai mật khẩu 5 lần thì khóa tài khoản 5 phút.
 
-**Giá tham khảo:** `/cong-thuc-gia` (admin) chứa một công thức, mặc định `gia_chau + gia_kieu * so_canh`. `gia_chau` là giá chậu nhập tay từng mẫu, `gia_kieu` là giá một cành của kiểu trồng (nhập ở `/danh-muc`), `so_canh` = tổng số vòi, `so_cay` = tổng số cây. Giá tính lúc hiển thị, không làm tròn, thiếu số nào thì hiện «—». Không có giá lẻ, giá sỉ hay tổng giá bán. **Giá chỉ dùng trong nội bộ**: không vào mô tả gửi khách, API hay CSV. Mọi thay đổi trên mẫu được ghi lại (kèm tên người sửa) và hiện ở cuối trang sửa.
+**Giá tham khảo:** `/cong-thuc-gia` (admin) chứa một công thức, mặc định `gia_kieu * so_canh`. `gia_kieu` là giá một cành của kiểu trồng (nhập ở `/danh-muc`, nhân thêm hệ số của điều chỉnh như Nhuộm), `so_canh` = tổng số vòi, `so_cay` = tổng số cây. Giá tính lúc hiển thị, không làm tròn, thiếu số nào thì hiện «—». Điều chỉnh có «cộng thêm mỗi cành» thì cộng sau công thức. Không có giá lẻ, giá sỉ hay tổng giá bán. **Giá chỉ dùng trong nội bộ**: không vào mô tả gửi khách, API hay CSV. Mọi thay đổi trên mẫu được ghi lại (kèm tên người sửa) và hiện ở cuối trang sửa.
 
 ## 6. Các màn hình
 
@@ -84,7 +84,7 @@ Sau khi cài, kiểm tra: mở địa chỉ trong `logs\server.log` trên một 
 | `/them` | Thêm mẫu, nhập bằng một dòng như `242 mini 4 bầu - tc - anh khanh` hoặc điền từng ô (mã sẽ cấp hiện trước khi lưu, cảnh báo ảnh trùng, chọn góc chèn mã cho từng ảnh) |
 | `/bang` | Bảng nội bộ: cả kho dạng bảng, tìm, lọc, sắp xếp, chọn cột; chủ xuất CSV theo bộ lọc |
 | `/p/<id>/sua` | Sửa mẫu và ảnh (đổi ảnh chính, góc chèn mã, xóa, thêm) |
-| `/danh-muc` | Thêm hoặc ẩn kiểu trồng, loại chậu, thợ làm; điền màu cho mã hoa (mã không đổi và không xóa được) |
+| `/danh-muc` | Thêm hoặc ẩn kiểu trồng, điều chỉnh giá (Uốn cành, Nhuộm…); điền màu cho mã hoa (mã không đổi và không xóa được) |
 | `/gui-loat` | Gửi loạt: các mẫu đã tick ở trang tra cứu, chép tất cả mô tả, tải ZIP, gửi nhiều ảnh |
 | `/cau-hinh-anh` | Logo và mã trên ảnh gửi khách: tải logo, kéo thả đặt chỗ và đổi cỡ, kiểu mã, màu, vẽ lại ảnh đã có |
 | `/cau-hinh-api` | Khóa API cho chương trình ngoài (Javis), chọn quyền đọc, sửa mẫu mô tả gửi kèm ảnh |
@@ -126,9 +126,8 @@ Hướng dẫn cho nhân viên: [docs/huong-dan-nhan-vien.md](docs/huong-dan-nha
 
 | Địa chỉ | Việc |
 |---|---|
-| `/` | Sắp xếp (mới nhất, giá chậu tăng, giá chậu giảm), lọc theo thẻ, số cây, số vòi. Ô tìm khớp cả ghi chú và loại chậu |
+| `/` | Sắp xếp (mới nhất, giá tăng, giá giảm, số cành), lọc theo thẻ, giá, số cành. Ô tìm khớp cả ghi chú, màu và thẻ |
 | `/p/{id}/sua` | Gắn thẻ theo dịp (Tết, Khai trương, Sinh nhật, Chia buồn, hoặc thẻ mới) |
-| `/gia-hang-loat` | (admin) Tick mẫu, Gửi loạt, "Sửa giá chậu các mẫu này": đặt giá mới hoặc tăng giảm %, xem trước rồi áp dụng |
 | `/cong-thuc-gia` | (admin) Công thức giá tham khảo, xem thử trên mẫu thật |
 | `/tai-khoan` | (admin) Thêm, khóa, đổi vai trò, đặt lại mật khẩu |
 | `/thung-rac` | (chủ) Khôi phục ảnh đã xóa, xóa hẳn ảnh quá 30 ngày |

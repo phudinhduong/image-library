@@ -126,7 +126,6 @@ def product_json(f, scopes, base, token):
 
     out = {"id": r["id"], "code": r["code"], "name": f["name"],
            "style": {"code": r["style"], "name": r["style_name"]},
-           "maker": {"code": r["maker"], "name": r["maker_name"]} if r["maker"] else None,
            "flowers": [{"code": c, "spikes": s, "plants": p, "label": search.flower_token(c, s), "color": f["colors"].get(c, "")}
                        for c, s, p in f["flowers"]],
            "plants": f["plants"], "spikes": f["spikes"], "note": r["note"],
@@ -252,8 +251,7 @@ def register(app, get_conn, photos_root):
                 return JSONResponse({"errors": errors}, status_code=422)
             try:
                 pid, code = db.create_arrangement(conn, [tuple(x) for x in parsed["flowers"]], parsed["style"],
-                                                  note=parsed["note"] or None,
-                                                  maker=parsed["maker"], extras=parsed["extras"])
+                                                  note=parsed["note"] or None, extras=parsed["extras"])
                 conn.execute("INSERT INTO quick_entry (message_id, product_id, text, sender) VALUES (?,?,?,?)",
                              (message_id, pid, text, sender))
             except (ValueError, sqlite3.IntegrityError) as e:

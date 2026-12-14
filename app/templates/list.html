@@ -47,7 +47,6 @@
         <fieldset class="toggles colorbox"><legend>Màu hoa</legend>
           <input name="mau" value="{{ f.mau }}" placeholder="gõ màu: đỏ, vàng…" aria-label="Màu hoa">
           <span id="fac-color" data-facet>{% for value, label, n, on in fac.color %}<button type="button" class="tog" data-mau="{{ label }}">{{ label }} <small>{{ n }}</small></button>{% endfor %}</span></fieldset>
-        {{ toggles('maker', 'Thợ làm', fac.maker) }}
         {{ toggles('tag', 'Thẻ', fac.tag) }}
         {{ toggles('extra', 'Điều chỉnh giá', fac.extra) }}
         <fieldset class="toggles checks"><legend>Khác</legend>

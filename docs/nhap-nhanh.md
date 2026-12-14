@@ -1,3 +1,5 @@
+> **Cập nhật 2026-12-14:** đã bỏ hẳn **thợ làm** (ô chọn, bộ lọc, danh mục, cột CSV, trường `maker` của API). Trong dòng nhập nhanh, `anh khanh` giờ vào ghi chú. Cột `product.maker` vẫn giữ dữ liệu cũ. Các đoạn nói về thợ dưới đây là lịch sử thiết kế.
+
 > **Cập nhật 2026-11-20:** giá lẻ và giá sỉ đã bỏ, thay bằng giá chậu (chỉ admin nhập) và giá tham khảo theo công thức. Xem `docs/yeu-cau-dang-nhap-va-gia.md`. Các đoạn nói về giá lẻ, giá sỉ và `price_visibility` dưới đây là lịch sử thiết kế.
 
 # Nhập nhanh, thợ làm, màu hoa, bảng nội bộ

@@ -18,8 +18,8 @@ class Table(unittest.TestCase):
         self.client = TestClient(create_app(self.db_path, root / "photos"))
         self.conn = db.connect(self.db_path)
         self.addCleanup(self.conn.close)
-        self.conn.execute("INSERT INTO category (kind, code, name) VALUES ('maker','KH','Khánh'),('flower','V3','Trắng'),('flower','A33','Tím')")
-        self.a = db.create_arrangement(self.conn, [("V3", 1, 4)], "LL", maker="KH")
+        self.conn.execute("INSERT INTO category (kind, code, name) VALUES ('flower','V3','Trắng'),('flower','A33','Tím')")
+        self.a = db.create_arrangement(self.conn, [("V3", 1, 4)], "LL")
         self.b = db.create_arrangement(self.conn, [("A33", 1, 2)], "TC")
         self.c = db.create_arrangement(self.conn, [("V3", 1, 1)], "TT")
         db.set_hidden(self.conn, self.c[0])
@@ -29,7 +29,7 @@ class Table(unittest.TestCase):
 
     def test_filters(self):
         self.assertEqual(sorted(self.codes()), sorted([self.a[1], self.b[1]]))                       # hidden left out
-        self.assertEqual(self.codes(maker="KH"), [self.a[1]])
+        self.assertEqual(self.codes(style="LL"), [self.a[1]])
         self.assertEqual(self.codes(color="trắng"), [self.a[1]])
         self.assertEqual(self.codes(q="tim"), [self.b[1]])
         self.assertEqual(self.codes(status="hidden"), [self.c[1]])
@@ -47,15 +47,15 @@ class Table(unittest.TestCase):
         self.assertEqual((len(rows), total, plants), (1, 2, 6))
 
     def test_page_and_csv(self):
-        r = self.client.get("/bang", params={"maker": "KH", "sort": "-plants"})
+        r = self.client.get("/bang", params={"style": "LL", "sort": "-plants"})
         self.assertEqual(r.status_code, 200)
         self.assertIn(self.a[1], r.text)
         self.assertNotIn(self.b[1], r.text)
         self.assertIn("Tìm thấy 1 mẫu", r.text)
-        csv = self.client.get("/xuat-csv", params={"maker": "KH"})
+        csv = self.client.get("/xuat-csv", params={"style": "LL"})
         self.assertIn(self.a[1], csv.text)
         self.assertNotIn(self.b[1], csv.text)
-        self.assertIn("Khánh", csv.text)
+        self.assertNotIn("Thợ làm", csv.text)
 
     def test_table_columns_and_staff_view(self):
         page = self.client.get("/bang").text                                                         # admin

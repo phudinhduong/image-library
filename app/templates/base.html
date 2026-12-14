@@ -26,7 +26,6 @@
     {% if me %}<nav aria-label="Chức năng">
       <a href="/" {% if path == '/' or path.startswith('/p/') %}aria-current="page"{% endif %}>Tra cứu</a>
       <a href="/bang" {% if path.startswith('/bang') %}aria-current="page"{% endif %}>Bảng</a>
-      <a href="/them" {% if path.startswith('/them') %}aria-current="page"{% endif %}>Thêm<span class="long"> mẫu</span></a>
       <a href="/anh-roi" {% if path.startswith('/anh-roi') %}aria-current="page"{% endif %}>Ảnh rời</a>
       {% if is_admin %}<details class="navmore"><summary {% if path.startswith(('/danh-muc', '/cong-thuc-gia', '/tai-khoan', '/he-thong', '/huong-dan')) %}aria-current="page"{% endif %}>Quản trị</summary>
         <div class="navpanel">

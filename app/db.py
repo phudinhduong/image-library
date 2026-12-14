@@ -146,19 +146,18 @@ def preview_arrangement_code(conn, flowers, style, *, collection="lan"):
 
 
 def create_arrangement(conn, flowers, style, *, pot_product_id=None,
-                       note=None, collection="lan", maker=None, extras=()):
+                       note=None, collection="lan", extras=()):
     """Create a flower arrangement with its flower lines. Returns (product_id, code).
     A flower code not yet in the colour list is added to it (colour left blank)."""
-    _require(conn, "maker", maker, "maker")
     for x in extras:
         _require(conn, "extra", x, "extra")
     with transaction(conn):
         flowers, col, parts = _arrangement_parts(conn, flowers, style, collection)
         code, key, seq = _make_code(conn, col["code_template"], parts)
         pid = conn.execute(
-            "INSERT INTO product (collection_id, code, group_key, seq, style, pot_product_id, note, maker)"
-            " VALUES (?,?,?,?,?,?,?,?)",
-            (col["id"], code, key, seq, style, pot_product_id, note, maker)).lastrowid
+            "INSERT INTO product (collection_id, code, group_key, seq, style, pot_product_id, note)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (col["id"], code, key, seq, style, pot_product_id, note)).lastrowid
         set_extras(conn, pid, extras)
         conn.executemany("INSERT OR IGNORE INTO category (kind, code, name) VALUES ('flower', ?, '')",
                          [(c,) for c, _, _ in flowers])
@@ -174,14 +173,13 @@ def set_extras(conn, product_id, codes):
     conn.executemany("INSERT OR IGNORE INTO product_extra (product_id, code) VALUES (?, ?)", [(product_id, c) for c in codes])
 
 
-def update_product(conn, product_id, *, note=None, hidden=False, maker=None):
+def update_product(conn, product_id, *, note=None, hidden=False):
     """Edit the fields that do not affect the code. Style, flowers and plants are not editable:
     a change there means a new product with a new code (see the 'new version' flow)."""
-    _require(conn, "maker", maker, "maker")
     with transaction(conn):
         n = conn.execute(
-            "UPDATE product SET note = ?, hidden = ?, maker = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (note, int(bool(hidden)), maker, product_id)).rowcount
+            "UPDATE product SET note = ?, hidden = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (note, int(bool(hidden)), product_id)).rowcount
         if n == 0:
             raise ValueError(f"unknown product {product_id}")
 

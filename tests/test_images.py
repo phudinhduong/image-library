@@ -78,19 +78,44 @@ class Store(unittest.TestCase):
         self.assertEqual(row["original_path"], "goc/V3-TC-45001_1.jpg")
         self.assertEqual((self.root / row["original_path"]).read_bytes(), self.src.read_bytes())   # untouched copy
         self.assertEqual(row["old_filename"], "zalo_123.jpg")
-        self.assertEqual((row["width_px"], row["height_px"]), (1600, 1067))
+        self.assertEqual((row["width_px"], row["height_px"]), (2560, 1707))           # 3000x2000 source, shop size 2560
         self.assertEqual(row["sha256"], images.sha256_file(self.src))
         with Image.open(self.root / row["stamped_path"]) as out:
-            self.assertEqual(out.size, (1600, 1067))
+            self.assertEqual(out.size, (2560, 1707))
             self.assertEqual(len(out.getexif()), 0)                         # EXIF stripped
             self.assertNotIn("icc_profile", out.info)
         with Image.open(self.root / row["thumb_path"]) as th:
             self.assertEqual(max(th.size), images.THUMB_PX)
 
+    def test_redraw_follows_the_shop_size(self):
+        code = images.add_photo(self.conn, self.pid, self.src, self.root)
+        self.conn.execute("UPDATE collection SET long_edge_px = 1000")
+        pid = self.conn.execute("SELECT id FROM photo WHERE photo_code = ?", (code,)).fetchone()[0]
+        self.assertTrue(images.restyle(self.conn, self.root, pid, force=True))
+        row = self.conn.execute("SELECT * FROM photo WHERE id = ?", (pid,)).fetchone()
+        with Image.open(self.root / row["stamped_path"]) as out:
+            self.assertEqual(out.size, (1000, 667))
+        self.assertEqual((row["width_px"], row["height_px"]), (1000, 667))      # the page reserves the right space
+
     def test_explicit_number_must_be_free(self):
         images.add_photo(self.conn, self.pid, self.src, self.root, photo_no=1)
         with self.assertRaises(ValueError):
             images.add_photo(self.conn, self.pid, self.src, self.root, photo_no=1)
+
+    def test_two_saves_at_once_never_share_a_number(self):
+        from unittest import mock
+        real, inner = images.process_photo, []
+
+        def slow(*a, **kw):                                  # another save of the same product lands while this one draws
+            if not inner:
+                inner.append(None)
+                inner[0] = images.add_photo(self.conn, self.pid, self.src, self.root)
+            return real(*a, **kw)
+        with mock.patch.object(images, "process_photo", slow):
+            outer = images.add_photo(self.conn, self.pid, self.src, self.root)
+        self.assertEqual(sorted([outer, inner[0]]), ["V3-TC-45001_1", "V3-TC-45001_2"])
+        for row in self.conn.execute("SELECT * FROM photo"):
+            self.assertTrue((self.root / row["original_path"]).is_file())
 
     def test_stamp_disabled_by_collection_rule(self):
         solid = Path(self.tmp.name) / "solid.jpg"

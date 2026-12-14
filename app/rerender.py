@@ -15,7 +15,7 @@ STATE = {"running": False, "done": 0, "total": 0, "errors": [], "finished": None
 _lock = threading.Lock()
 
 
-DRAWING = "2"          # change this when layout.render draws differently, so every picture is drawn again once at the next start
+DRAWING = "3"          # change this when layout.render draws differently, so every picture is drawn again once at the next start
 
 
 def signature(conn, photos_root):

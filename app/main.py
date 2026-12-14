@@ -26,13 +26,13 @@ mimetypes.add_type("font/woff2", ".woff2")                 # Windows may not kno
 # /bang columns: (key, title, sortable, shown at first)
 TABLE_COLS = [("code", "Mã", True, True), ("thumb", "Ảnh", False, False), ("flower", "Hoa", True, True), ("color", "Màu", True, True),
               ("spikes", "Số cành/cây/vòi", True, True), ("style", "Kiểu trồng", True, True),
-              ("ref", "Giá hoa tham khảo", False, True),   # same price as the home page; maker and bầu hidden
+              ("ref", "Giá hoa tham khảo", False, True),   # same price as the home page; bầu hidden
               ("photos", "Số ảnh", True, True), ("tags", "Thẻ", False, False), ("note", "Ghi chú", False, True),
               ("created", "Ngày tạo", True, True), ("updated", "Ngày sửa", True, False), ("hidden", "Trạng thái", True, False)]
 
 
 # lookup page: the active filters shown as removable chips, in this order
-FILTER_TITLES = [("style", "Kiểu"), ("flower", "Hoa"), ("maker", "Thợ"), ("tag", "Thẻ"),
+FILTER_TITLES = [("style", "Kiểu"), ("flower", "Hoa"), ("tag", "Thẻ"),
                  ("extra", "Điều chỉnh")]
 
 
@@ -286,7 +286,7 @@ def create_app(db_path=None, photos_root=None):
     def password_change(request: Request, old: str = Form(""), new: str = Form(""), again: str = Form(""), conn=Depends(get_conn)):
         u = me(request)
         error = (auth.check_new_password(new) or ("Hai lần nhập mật khẩu mới không giống nhau" if new != again else None)
-                 or (None if auth.login(conn, u["username"], old)[0] else "Mật khẩu cũ không đúng"))
+                 or (None if auth.check_password(u, old) else "Mật khẩu cũ không đúng"))     # not a login: no fail count, no lock
         if error:
             return templates.TemplateResponse(request, "password.html", {"errors": [error], "saved": ""}, status_code=422)
         auth.set_password(conn, u["id"], new)
@@ -333,7 +333,7 @@ def create_app(db_path=None, photos_root=None):
 
     @app.get("/")
     def home(request: Request, q: str = "", style: list[str] = Query([]), flower: list[str] = Query([]),
-             maker: list[str] = Query([]), color: list[str] = Query([]), tag: list[str] = Query([]), extra: list[str] = Query([]),
+             color: list[str] = Query([]), tag: list[str] = Query([]), extra: list[str] = Query([]),
              mau: str = "", gia: str = "", gia_so: str = "", pmin: str = "", pmax: str = "",
              cay: str = "", cay_so: str = "", cay_tu: str = "", cay_den: str = "",
              plants: str = "", spikes: str = "", noprice: str = "", hidden: str = "",
@@ -347,7 +347,7 @@ def create_app(db_path=None, photos_root=None):
         c_lo, c_hi = _count(cay_so, cay_tu, cay_den, cay)
         sort = sort if sort in search.SORTS else ""
         mau = mau.strip()
-        filters = dict(q=q, style=style, flower=flower, maker=maker, color=color + ([mau] if mau else []), tag=tag, extra=extra,
+        filters = dict(q=q, style=style, flower=flower, color=color + ([mau] if mau else []), tag=tag, extra=extra,
                        ref_min=lo, ref_max=hi, plants=bau, spikes_min=c_lo, spikes_max=c_hi,
                        no_price=bool(noprice), show_hidden=bool(hidden))
         items, total = search.search(conn, page=page, sort=sort, **filters)
@@ -443,12 +443,12 @@ def create_app(db_path=None, photos_root=None):
     def add_form(request: Request, from_: int = Query(0, alias="from"), same: int = 0, conn=Depends(get_conn)):
         """Blank form, or prefilled from an existing product ("new version": a changed flower or plant count
         needs a new code, so the old product is copied into a new one)."""
-        form = {"style": "", "maker": "", "flowers": [("", "1", "")], "note": "", "from_id": 0}
+        form = {"style": "", "flowers": [("", "1", "")], "note": "", "from_id": 0}
         if from_:
             v = search.edit_view(conn, from_)
             if v is None:
                 raise HTTPException(404, "Không tìm thấy sản phẩm")
-            form.update(style=v["style"] or "", maker=v["maker"], note=v["note"], extras=v["extras"],
+            form.update(style=v["style"] or "", note=v["note"], extras=v["extras"],
                         flowers=[(f["code"], str(f["spikes"]), str(f["plants"])) for f in v["flowers"]],
                         from_id=from_, from_code=v["code"], from_photos=len(v["photos"]),
                         hide_old=not same, copy_photos=bool(v["photos"]) and not same)
@@ -504,7 +504,7 @@ def create_app(db_path=None, photos_root=None):
         return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
     @app.post("/them")
-    def add_submit(request: Request, style: str = Form(""), maker: str = Form(""),
+    def add_submit(request: Request, style: str = Form(""),
                    flower_code: list[str] = Form([]), flower_spikes: list[str] = Form([]),
                    flower_plants: list[str] = Form([]), note: str = Form(""), extra: list[str] = Form([]),
                    photos: list[UploadFile] = File([]), internal: list[int] = Form([]), main: int = Form(0),
@@ -514,7 +514,7 @@ def create_app(db_path=None, photos_root=None):
         flowers, errors = entry.parse_flowers(flower_code, flower_spikes, flower_plants)
         if not style:
             errors.append("Chọn kiểu trồng")
-        form = {"style": style, "maker": maker, "note": note, "extras": extra,
+        form = {"style": style, "note": note, "extras": extra,
                 "flowers": list(zip(flower_code, flower_spikes, flower_plants)) or [("", "1", "")],
                 "from_id": from_id, "hide_old": bool(hide_old), "copy_photos": bool(copy_photos)}
         old = search.edit_view(conn, from_id) if from_id else None
@@ -527,8 +527,8 @@ def create_app(db_path=None, photos_root=None):
             if errors:                                       # nothing is created when anything is wrong
                 return render_add(request, conn, form, errors, 422, kept)
             try:
-                pid, _ = db.create_arrangement(conn, flowers, style, note=note.strip() or None, maker=maker or None, extras=extra)
-            except ValueError as e:                          # tampered values: unknown style or maker
+                pid, _ = db.create_arrangement(conn, flowers, style, note=note.strip() or None, extras=extra)
+            except ValueError as e:                          # tampered values: unknown style or adjustment
                 return render_add(request, conn, form, [str(e)], 422, kept)
             if old and copy_photos:                          # reuse the old photos: re-stamped with the new code
                 for ph in conn.execute("SELECT * FROM photo WHERE product_id = ? ORDER BY photo_no", (from_id,)).fetchall():
@@ -560,7 +560,7 @@ def create_app(db_path=None, photos_root=None):
             "v": v, "opts": search.filter_options(conn), "errors": errors or [], "saved": saved, "kept": kept or [],
             "default_position": default_position(conn), "logo": logo_context(conn),
             "admin": is_admin(request), "history": db.change_history(conn, pid),
-            "f": form or {"maker": v["maker"], "note": v["note"], "hide": v["hidden"]}}, status_code=status)
+            "f": form or {"note": v["note"], "hide": v["hidden"]}}, status_code=status)
 
     @app.get("/p/{pid}/sua")
     def edit_form(request: Request, pid: int, saved: int = 0, conn=Depends(get_conn)):
@@ -669,7 +669,7 @@ def create_app(db_path=None, photos_root=None):
         return RedirectResponse(f"/p/{pid}/sua?saved=1" + ("&embed=1" if request.query_params.get("embed") else ""), status_code=303)
 
     @app.post("/p/{pid}/sua")
-    def edit_submit(request: Request, pid: int, maker: str = Form(""),
+    def edit_submit(request: Request, pid: int,
                     note: str = Form(""), hide: str = Form(""), version: str = Form(""),
                     tag: list[str] = Form([]), new_tag: str = Form(""), photo_id: list[int] = Form([]), internal: list[int] = Form([]), delete: list[int] = Form([]),
                     main: int = Form(0), photos: list[UploadFile] = File([]), new_internal: list[int] = Form([]),
@@ -689,18 +689,18 @@ def create_app(db_path=None, photos_root=None):
         hidden = bool(hide) if admin else v["hidden"]
         delete = delete if admin else []
         errors = []
-        form = {"maker": maker, "note": note, "hide": hidden}
+        form = {"note": note, "hide": hidden}
         with tempfile.TemporaryDirectory() as tmp:
             saved, upload_errors = entry.collect_photos(photos, photo_token, photo_name, tmp, stash)
             errors += upload_errors
             if errors:                                       # nothing is changed when anything is wrong
                 return render_edit(request, conn, pid, errors, form, status=422, kept=kept)
             try:
-                db.update_product(conn, pid, note=note.strip() or None, hidden=hidden, maker=maker or None)
+                db.update_product(conn, pid, note=note.strip() or None, hidden=hidden)
             except ValueError as e:
                 return render_edit(request, conn, pid, [str(e)], form, status=422, kept=kept)
-            old = {"maker": v["maker"], "note": v["note"], "hidden": int(v["hidden"])}
-            new = {"maker": maker, "note": note.strip(), "hidden": int(hidden)}
+            old = {"note": v["note"], "hidden": int(v["hidden"])}
+            new = {"note": note.strip(), "hidden": int(hidden)}
             for k in new:
                 if new[k] != old[k]:
                     db.log_change(conn, pid, k, old[k], new[k], *ip)
@@ -826,9 +826,9 @@ def create_app(db_path=None, photos_root=None):
         """The /bang filters from a query string: (filters for search.table, sort, echo of the raw values for the form)."""
         g = lambda k: params.get(k, "").strip()
         sort = g("sort") if g("sort").lstrip("-") in search.TABLE_SORTS else "-created"
-        raw = {k: g(k) for k in ("q", "style", "flower", "maker", "color", "tag", "spikes",
+        raw = {k: g(k) for k in ("q", "style", "flower", "color", "tag", "spikes",
                                  "dfrom", "dto", "photo", "status")}
-        filters = dict(q=raw["q"], style=raw["style"], flower=raw["flower"], maker=raw["maker"],
+        filters = dict(q=raw["q"], style=raw["style"], flower=raw["flower"],
                        color=raw["color"], tag=raw["tag"], spikes=_int(raw["spikes"]), created_from=raw["dfrom"], created_to=raw["dto"],
                        photo=raw["photo"], status=raw["status"] if raw["status"] in ("hidden", "all") else "")
         return filters, sort, raw
@@ -887,7 +887,7 @@ def create_app(db_path=None, photos_root=None):
         rows, _, _ = search.table(conn, sort=sort, page_size=None, **filters)
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["Mã", "Tên", "Hoa", "Màu", "Số cành/cây/vòi", "Kiểu trồng", "Thợ làm",
+        w.writerow(["Mã", "Tên", "Hoa", "Màu", "Số cành/cây/vòi", "Kiểu trồng",
                     "Số ảnh", "Thẻ", "Ghi chú", "Ngày tạo", "Trạng thái"])
         def safe(v):                                         # Excel runs a cell starting with these as a formula
             return "'" + v if isinstance(v, str) and v.startswith(("=", "+", "-", "@", "\t", "\r")) else v
@@ -895,7 +895,7 @@ def create_app(db_path=None, photos_root=None):
         for r in rows:
             w.writerow(map(safe, [r["code"], r["name"], ", ".join(f"{t} x{p}" for t, p, _ in r["flowers"]),
                                   ", ".join(dict.fromkeys(c for _, _, c in r["flowers"] if c)), r["spikes"], r["style"],
-                                  r["maker"], r["photos"], ", ".join(r["tags"]), r["note"],
+                                  r["photos"], ", ".join(r["tags"]), r["note"],
                                   local_date(r["created"]), "Đã ẩn" if r["hidden"] else "Đang bán"]))
         return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="kho-anh-{date.today():%Y-%m-%d}.csv"'})
@@ -917,7 +917,7 @@ def create_app(db_path=None, photos_root=None):
         if not items:
             raise HTTPException(404, "Chưa chọn mẫu nào")
         return Response(batch.zip_bytes(items, photos_root), media_type="application/zip",
-                        headers={"Content-Disposition": f'attachment; filename="{batch.zip_name()}"'})
+                        headers={"Content-Disposition": f'attachment; filename="{items[0]["code"] + ".zip" if len(items) == 1 else batch.zip_name()}"'})
 
     # --- logo on the sendable picture ----------------------------------------------
 

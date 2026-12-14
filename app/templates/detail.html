@@ -3,44 +3,60 @@
 {% block body %}
 <div class="crumb crumbrow"><a class="back" href="/" onclick="if (history.length > 1) { history.back(); return false; }">← Quay lại</a>
   <span id="prevnext" data-id="{{ p.id }}" hidden></span></div>
+{% if new %}<p class="okmsg" role="status">✓ Đã lưu <strong>{{ p.code }}</strong>
+  <a class="btn ghost" href="/them">+ Thêm mẫu khác</a> <a class="btn ghost" href="/them?from={{ p.id }}&same=1">Thêm mẫu tương tự</a></p>{% endif %}
 <main class="detail">
-  {% if new %}<p class="okmsg" role="status">✓ Đã lưu <strong>{{ p.code }}</strong>
-    <a class="btn ghost" href="/them">+ Thêm mẫu khác</a> <a class="btn ghost" href="/them?from={{ p.id }}&same=1">Thêm mẫu tương tự</a></p>{% endif %}
-  <h1>{{ p.code }}</h1>
-  <p class="name">{{ p.name }}</p>
-  {% if p.tags %}<p class="tags">{% for t in p.tags %}<span class="badge">{{ t }}</span> {% endfor %}</p>{% endif %}
-  <dl class="prices">
-    <div class="total"><dt>Giá hoa tham khảo</dt><dd>{{ p.flower_price }}</dd></div>
-  </dl>
-
-  {% for code in p.photos %}
-  <figure>
-    {% set d = p.dims[code] %}
-    <img src="/img/{{ code }}" alt="{{ code }}"{% if d[0] and d[1] %} width="{{ d[0] }}" height="{{ d[1] }}"{% endif %}{% if not loop.first %} loading="lazy"{% endif %}>
-    <figcaption>{{ code }} · <a href="/img/{{ code }}" download="{{ code }}.jpg">Tải về</a></figcaption>
-  </figure>
-  {% else %}
-  <p class="empty">Mẫu này chưa có ảnh gửi khách.</p>
-  {% endfor %}
-
-  <table class="flowers">
-    <caption>Hoa</caption>
-    <thead><tr><th>Mã hoa</th><th>Màu</th><th>Số cành/cây/vòi</th></tr></thead>
-    <tbody>
-      {% for f in p.flowers %}<tr><td>{{ f.token }}</td><td>{{ f.color or "—" }}</td><td>{{ f.plants * f.spikes }}</td></tr>{% endfor %}
-    </tbody>
-    <tfoot><tr><td colspan="2">Tổng</td><td>{{ p.spikes }}</td></tr></tfoot>
-  </table>
-  {% if p.note %}<p class="note">{{ p.note }}</p>{% endif %}
-  <div class="actbar">
-    <p id="msg" role="status"></p>
-    <div class="actions">
-      <button type="button" data-copy="{{ p.text }}">Chép mô tả</button>
-      {% if p.photos %}<button type="button" id="share" data-photos="{{ p.photos | join(',') }}">Gửi ảnh</button>{% endif %}
-      <a class="btn ghost" href="/p/{{ p.id }}/sua">Sửa</a>
-      {% if admin %}<form method="post" action="/p/{{ p.id }}/an" class="inline" onsubmit="return confirm('Ẩn mẫu {{ p.code }} khỏi tra cứu? Mã vẫn được giữ, hiện lại được bất cứ lúc nào.')"><button type="submit" class="ghostbtn">Ẩn mẫu</button></form>{% endif %}
-      <label class="btn ghost pickbtn"><input type="checkbox" data-pick="{{ p.id }}"> Gửi loạt</label>
+  <section class="gallery" aria-labelledby="galtitle">
+    <div class="galhead">
+      <h2 id="galtitle">Ảnh <span class="count">{{ p.photos | length }}</span></h2>
+      {% if p.photos | length > 1 %}<button type="button" class="ghostbtn smallbtn" data-download-all="{{ p.photos | join(',') }}">{{ icon('download', 18) }} Tải tất cả ({{ p.photos | length }} ảnh)</button>{% endif %}
     </div>
+    {% if p.photos %}
+    <ul class="galgrid" role="list">
+      {% for code in p.photos %}{% set d = p.dims[code] %}
+      <li class="tile">
+        <img src="/img/{{ code }}" data-caption="{{ code }}" alt="Ảnh {{ loop.index }} của {{ p.code }}"{% if d[0] and d[1] %} width="{{ d[0] }}" height="{{ d[1] }}"{% endif %}{% if not loop.first %} loading="lazy"{% endif %}>
+        {% if loop.first %}<span class="tag">Ảnh chính</span>{% endif %}
+        <a class="tiledl" href="/img/{{ code }}" download="{{ code }}.jpg" aria-label="Tải ảnh {{ code }}" title="Tải ảnh {{ code }}">{{ icon('download', 18) }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="hint galhint">Ảnh đúng như gửi khách, có logo và mã. Bấm vào ảnh để xem toàn màn hình.</p>
+    {% else %}
+    <p class="empty">Mẫu này chưa có ảnh gửi khách.</p>
+    {% endif %}
+  </section>
+
+  <div class="info">
+    <h1>{{ p.code }}</h1>
+    <p class="name">{{ p.name }}</p>
+    {% if p.tags %}<p class="tags">{% for t in p.tags %}<span class="badge">{{ t }}</span> {% endfor %}</p>{% endif %}
+    <section class="pricecard" aria-label="Giá hoa tham khảo">
+      <p class="plabel">Giá hoa tham khảo <span class="opt">nội bộ</span></p>
+      <p class="pvalue">{{ p.flower_price }}</p>
+      {% if p.price_lines %}<ul class="calc">{% for l in p.price_lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+    </section>
+
+    <table class="flowers">
+      <caption>Hoa</caption>
+      <thead><tr><th>Mã hoa</th><th>Màu</th><th>Số cành/cây/vòi</th></tr></thead>
+      <tbody>
+        {% for f in p.flowers %}<tr><td>{{ f.token }}</td><td>{{ f.color or "—" }}</td><td>{{ f.plants * f.spikes }}</td></tr>{% endfor %}
+      </tbody>
+      <tfoot><tr><td colspan="2">Tổng</td><td>{{ p.spikes }}</td></tr></tfoot>
+    </table>
+    {% if p.note %}<p class="note">{{ p.note }}</p>{% endif %}
+
+    <div class="actbar">
+      <p id="msg" role="status"></p>
+      <div class="actions">
+        <button type="button" data-copy="{{ p.text }}">Chép mô tả</button>
+        {% if p.photos %}<button type="button" id="share" data-photos="{{ p.photos | join(',') }}">Gửi ảnh</button>{% endif %}
+        <a class="btn ghost" href="/p/{{ p.id }}/sua">Sửa</a>
+        <label class="btn ghost pickbtn"><input type="checkbox" data-pick="{{ p.id }}"> Gửi loạt</label>
+      </div>
+    </div>
+    {% if admin %}<form method="post" action="/p/{{ p.id }}/an" class="hideform" onsubmit="return confirm('Ẩn mẫu {{ p.code }} khỏi tra cứu? Mã vẫn được giữ, hiện lại được bất cứ lúc nào.')"><button type="submit" class="linkbtn">Ẩn mẫu này khỏi tra cứu</button></form>{% endif %}
   </div>
 </main>
 {% endblock %}

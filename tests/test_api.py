@@ -255,6 +255,8 @@ class BatchPage(Base):
         self.assertIn(self.code_a, text)
         self.assertIn(self.code_b, text)
         self.assertEqual(self.client.get("/gui-loat/zip", params={"ids": ""}).status_code, 404)
+        one = self.client.get("/gui-loat/zip", params={"ids": self.a, "anh": "tat-ca"})            # "Tải tất cả" on the detail page
+        self.assertIn(f'filename="{self.code_a}.zip"', one.headers["content-disposition"])
         self.assertIn("Không có mẫu nào để gửi", self.client.get("/gui-loat").text)
 
     def test_parse_ids(self):

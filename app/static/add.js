@@ -115,7 +115,6 @@
       }
       const files = $('#photos').files;
       if (!$('#previews').children.length && !form.elements.copy_photos?.checked && !confirm('Chưa có ảnh nào. Vẫn lưu mẫu?')) { e.preventDefault(); return; }
-      try { localStorage.setItem('kho.lastMaker', form.elements.maker.value); } catch { /* private mode */ }
       saving = true;                                         // lock: a second click would issue a second code
       const btn = $('#savebtn'), mb = [...files].reduce((t, f) => t + f.size, 0) / 1048576;
       btn.disabled = true;
@@ -181,10 +180,6 @@
     try { stored = localStorage.getItem('addMode'); } catch {}
     const prefilled = form.elements.style.value || [...form.querySelectorAll('[name=flower_code]')].some(i => i.value);
     setMode(prefilled ? 'manual' : stored || 'quick');
-    if (!prefilled) try {                                        // a batch is usually from one maker: start from the last one
-      const m = localStorage.getItem('kho.lastMaker');
-      if (m && !form.elements.maker.value) form.elements.maker.value = m;
-    } catch { /* private mode */ }        // a returned or copied form is shown in the boxes
     form.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
       setMode(b.dataset.mode);
       (b.dataset.mode === 'quick' ? qtext : form.querySelector('[name=flower_code]')).focus();
@@ -215,7 +210,6 @@
       form.elements.style.value = j.style || ''; pressed('style');
       form.querySelectorAll('[name=extra]').forEach(b => { b.checked = j.extras.includes(b.value); });
       const set = (name, v) => { if (v != null && v !== '') form.elements[name].value = v; };
-      set('maker', j.maker);
       set('note', j.note);
       if (j.internal) { quickInternal = true; setInternal(true); }
       form.dispatchEvent(new Event('input'));
@@ -235,7 +229,7 @@
       list(msg, j.errors); list(warn, j.warnings);
       const parts = [
         ...j.flowers.map(([c, sp, n]) => ['Hoa', `${c} ×${n} cây, ${sp} vòi`]),
-        ['Kiểu', label('style', j.style)], ['Giá thêm', j.extra_names.join(', ')], ['Thợ', label('maker', j.maker)],
+        ['Kiểu', label('style', j.style)], ['Giá thêm', j.extra_names.join(', ')],
         ['Ghi chú', j.note], ['Ảnh', j.internal ? 'chỉ nội bộ' : '']].filter(([, v]) => v);
       chips.replaceChildren(...parts.map(() => Object.assign(document.createElement('span'), { className: 'chip', innerHTML: '<b></b> <i></i>' })));
       parts.forEach(([k, v], i) => { chips.children[i].firstChild.textContent = k; chips.children[i].lastChild.textContent = v; });

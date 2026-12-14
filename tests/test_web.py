@@ -67,7 +67,7 @@ class Lookup(unittest.TestCase):
         self.assertNotIn("Giá chậu", r.text)
         self.assertIn(f"/img/{self.code_a}_1", r.text)
         self.assertNotIn(f"/img/{self.code_a}_2", r.text)           # internal-only photo not listed
-        self.assertIn("<dt>Giá hoa tham khảo</dt><dd>—</dd>", self.client.get(f"/p/{self.b}").text)   # no style price
+        self.assertIn('<p class="pvalue">—</p>', self.client.get(f"/p/{self.b}").text)   # no style price
         self.assertEqual(self.client.get(f"/p/{self.c}").status_code, 404)   # hidden
         self.assertEqual(self.client.get("/p/9999").status_code, 404)
 

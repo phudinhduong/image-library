@@ -40,6 +40,11 @@ def _check_hash(stored, password):
     return bool(good) and hmac.compare_digest(_hash(password, salt), good)
 
 
+def check_password(user, password):
+    """True when `password` is this account's password. Counts nothing (the caller is already logged in)."""
+    return _check_hash(user["password_hash"], password)
+
+
 def is_public(path):
     return path.startswith(PUBLIC_PATHS)
 

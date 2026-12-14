@@ -12,7 +12,6 @@ from app.entry import parse_int
 # kind -> (title, product column that uses it, hint)
 KINDS = {
     "style": ("Kiểu trồng", "style", "Mã nằm trong mã sản phẩm (V3-LL-45001), 1 đến 4 chữ hoặc số."),
-    "maker": ("Thợ làm", "maker", "Mã ngắn (ví dụ KH) và tên thợ. Dòng nhập nhanh nhận cả tên lẫn mã."),
     "extra": ("Điều chỉnh giá", None, "Tick được trên từng mẫu (ví dụ Uốn cành, Nhuộm). Mỗi dòng điền một hoặc cả hai ô: «Cộng thêm mỗi cành» (tiền cộng cho mỗi cành, ví dụ 30000) và «Nhân giá kiểu» (hệ số nhân giá kiểu trồng, ví dụ 2 = gấp đôi). Để trống cả hai thì mẫu tick sẽ chưa có giá. Nhiều dòng cùng tick thì các hệ số nhân với nhau, tiền cộng dồn. Nhập nhanh nhận cả tên lẫn mã."),
     "flower": ("Mã hoa", None, "Mã hoa và màu của nó (ví dụ V3 = Trắng). Mã hoa mới tự vào đây khi có mẫu đầu tiên, màu để trống cho chủ điền."),
 }

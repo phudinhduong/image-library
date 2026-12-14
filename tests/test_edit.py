@@ -234,7 +234,9 @@ class EditScreen(unittest.TestCase):
         self.assertIn("mới", r.text)                                                    # input kept in the form
         row = self.conn.execute("SELECT note, hidden FROM product WHERE id = ?", (self.pid,)).fetchone()
         self.assertEqual(tuple(row), (None, 0))
-        self.assertEqual(self.post(maker="ZZ").status_code, 422)                        # tampered maker
+        self.conn.execute("UPDATE product SET maker = 'KH' WHERE id = ?", (self.pid,))      # maker is no longer edited: old data stays
+        self.post(note="khác")
+        self.assertEqual(self.conn.execute("SELECT maker FROM product WHERE id = ?", (self.pid,)).fetchone()[0], "KH")
 
     def test_new_version_flow(self):
         r = self.client.get("/them", params={"from": self.pid})

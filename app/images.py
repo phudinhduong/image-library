@@ -408,9 +408,9 @@ def restyle(conn, root, photo_id, *, stamp_position=None, logo=None, logo_positi
         look_ = {**look_, "layout": layout.clean(json.loads(row["own_layout"]))[0], "mode": None, "slot": None, "corner": None}
     out = _compose(img, row["code"], row, look_)
     out.save(root / row["stamped_path"], "JPEG", quality=row["jpeg_quality"], optimize=True)
-    conn.execute("UPDATE photo SET stamp_position = ?, logo = ?, logo_position = ? WHERE id = ?",
+    conn.execute("UPDATE photo SET stamp_position = ?, logo = ?, logo_position = ?, width_px = ?, height_px = ? WHERE id = ?",
                  (None if new[0] == cfg["corner"] else new[0], None if new[1] == cfg["mode"] else new[1],
-                  None if new[2] == cfg["position"] else new[2], photo_id))
+                  None if new[2] == cfg["position"] else new[2], *img.size, photo_id))
     return True
 
 
@@ -478,8 +478,9 @@ def add_photo(conn, product_id, src, root, *, photo_no=None, shareable=None, pos
     if row is None:
         raise ValueError(f"unknown product {product_id}")
     if photo_no is None:
-        photo_no = conn.execute("SELECT MAX(photo_seq, COALESCE((SELECT MAX(photo_no) FROM photo WHERE product_id = p.id), 0)) + 1"
-                                " FROM product p WHERE id = ?", (product_id,)).fetchone()[0]
+        # take the number in one statement before writing files: two saves at once must never share a number (and files)
+        photo_no = conn.execute("UPDATE product SET photo_seq = MAX(photo_seq, COALESCE((SELECT MAX(photo_no) FROM photo"
+                                " WHERE product_id = product.id), 0)) + 1 WHERE id = ? RETURNING photo_seq", (product_id,)).fetchone()[0]
     elif conn.execute("SELECT 1 FROM photo WHERE product_id = ? AND photo_no = ?",
                       (product_id, photo_no)).fetchone():
         raise ValueError(f"photo {photo_no} already exists for this product")   # do not overwrite files

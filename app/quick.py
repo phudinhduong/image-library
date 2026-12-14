@@ -1,4 +1,4 @@
-"""Quick entry: read one line like `242 - 4 bầu - tc - anh khanh` into the values of the add form.
+"""Quick entry: read one line like `242 - 4 bầu - tc` into the values of the add form.
 
 Used by the "Điền nhanh" box on /them and by POST /api/v1/nhap-nhanh, so both read a line the same way.
 parse() only reads (nothing is saved, no code is reserved). Messages are shown to staff, so they are in Vietnamese.
@@ -6,6 +6,7 @@ A price adjustment (Uốn cành, Nhuộm...) is a part of its own or a word afte
 Parts are separated by ' - ' (a dash with a space beside it, so V3-2v stays whole), ',' (not inside 1,5tr), ';', '+' or a new line.
 """
 import re
+import unicodedata
 
 from app import db, entry
 from app.db import fold
@@ -62,11 +63,11 @@ def _spikes(s):
 
 
 def parse(conn, text):
-    """Returns {flowers [[code, spikes, plants]], colors {code: colour}, style, maker,
-    internal, note, code (preview, not reserved), warnings, errors, style_name, maker_name}."""
-    lists = {k: _lookup(conn, k) for k in ("style", "maker", "extra")}
+    """Returns {flowers [[code, spikes, plants]], colors {code: colour}, style,
+    internal, note, code (preview, not reserved), warnings, errors, style_name}."""
+    lists = {k: _lookup(conn, k) for k in ("style", "extra")}
     names = {k: dict(conn.execute("SELECT code, name FROM category WHERE kind = ?", (k,))) for k in lists}
-    got = {"style": None, "maker": None}
+    got = {"style": None}
     flowers, notes, errors, warnings = [], [], [], []        # flowers: [code, spikes, count|None]
     internal = False
     extras = []
@@ -76,15 +77,17 @@ def parse(conn, text):
             errors.append(f"Có hai {label} khác nhau: {names[kind][got[kind]]} và {names[kind][code]}")
         got[kind] = code
 
-    for part in (p.strip() for p in SPLIT.split(text or "")):
+    for part in (unicodedata.normalize("NFC", p.strip()) for p in SPLIT.split(text or "")):
         if not part:
             continue
         f = fold(part)
+        same = len(f) == len(part)                           # NFC text folds letter for letter, so a cut in f fits part too
         for name in sorted(lists["extra"], key=len, reverse=True):                  # 'uốn cành' alone, or after the flower: 'v3 nhuộm'
-            g = re.sub(rf"(?:^|\s){re.escape(name)}(?=\s|$)", "", f).strip()
-            if g != f:
-                extras.append(lists["extra"][name])
-                f = part = g
+            while m := re.search(rf"(?:^|\s){re.escape(name)}(?=\s|$)", f):
+                if lists["extra"][name] not in extras:
+                    extras.append(lists["extra"][name])
+                f = (f[:m.start()] + f[m.end():]).strip()
+                part = (part[:m.start()] + part[m.end():]).strip() if same else f    # the note keeps its accents
         if not f:
             continue
         if _money(f):                                        # no pot price any more: the price comes from the formula
@@ -93,10 +96,6 @@ def parse(conn, text):
             internal = True
         elif f in lists["style"]:
             put("style", lists["style"][f], "kiểu trồng")
-        elif f in lists["maker"]:
-            put("maker", lists["maker"][f], "thợ")
-        elif (h := HONORIFIC.fullmatch(f)) and h.group(1) in lists["maker"]:
-            put("maker", lists["maker"][h.group(1)], "thợ")
         elif re.fullmatch(SPIKES, f) and flowers:                                   # '242 - mini - 4 bầu'
             flowers[-1][1] = _spikes(f)
         elif (m := COUNT.fullmatch(f)) or (f.isdigit() and flowers and flowers[-1][2] is None):   # a count, or a bare number right after a flower with no count yet
@@ -109,8 +108,8 @@ def parse(conn, text):
                 errors.append(f"Không hiểu «{part}»: số này là số cây, giá hay gì? Viết rõ, ví dụ 4 bầu hoặc 500k")
         elif (pieces := [_flower_part(x) for x in f.split("+")]) and all(pieces):
             flowers += [list(x) for x in pieces]
-        elif (h := HONORIFIC.fullmatch(f)) and not any(c.isdigit() for c in f):
-            errors.append(f"Không có thợ tên {h.group(1)}. Thêm ở /danh-muc")
+        elif HONORIFIC.fullmatch(f) and not any(c.isdigit() for c in f):
+            notes.append(part)                               # 'anh Khánh': no maker list any more, the name stays in the note
         else:
             notes.append(part)
             if "thiep" in f.split() or "noi bo" in f:
@@ -127,8 +126,6 @@ def parse(conn, text):
     if got["style"] is None:
         styles = "/".join(c for c, in conn.execute("SELECT code FROM category WHERE kind = 'style' AND active = 1 ORDER BY sort_order"))
         errors.append(f"Thiếu kiểu trồng ({styles})")
-    if got["maker"] is None:
-        warnings.append("Chưa có thợ làm")
     colors = {r[0]: r[1] for r in conn.execute("SELECT code, name FROM category WHERE kind = 'flower'")}
     for c, _, _ in merged:
         if c not in colors:
@@ -140,7 +137,7 @@ def parse(conn, text):
         except ValueError as e:
             errors.append(str(e))
     return {"flowers": [list(x) for x in merged], "colors": {c: colors.get(c, "") for c, _, _ in merged},
-            "style": got["style"], "maker": got["maker"],
+            "style": got["style"],
             "internal": internal, "extras": list(dict.fromkeys(extras)), "extra_names": [names["extra"][c] for c in dict.fromkeys(extras)], "note": ", ".join(notes), "code": code,
-            "style_name": names["style"].get(got["style"]), "maker_name": names["maker"].get(got["maker"]),
+            "style_name": names["style"].get(got["style"]),
             "warnings": warnings, "errors": errors}

@@ -142,8 +142,10 @@ class Accounts(Base):
         self.assertEqual(self.conn.execute("SELECT role, active FROM app_user WHERE id = ?", (uid,)).fetchone()[:], ("admin", 1))
 
     def test_change_own_password(self):
-        bad = self.client.post("/doi-mat-khau", data={"old": "wrong", "new": "abcdef", "again": "abcdef"})
-        self.assertEqual(bad.status_code, 422)
+        for _ in range(auth.MAX_FAILS):                                             # typos here are not failed logins: no lock
+            bad = self.client.post("/doi-mat-khau", data={"old": "wrong", "new": "abcdef", "again": "abcdef"})
+            self.assertEqual(bad.status_code, 422)
+        self.assertEqual(self.conn.execute("SELECT failed, locked_until FROM app_user WHERE username = 'admin'").fetchone()[:], (0, 0))
         self.assertEqual(self.client.post("/doi-mat-khau", data={"old": "admin@123456", "new": "abcdef", "again": "abcdeg"}).status_code, 422)
         ok = self.client.post("/doi-mat-khau", data={"old": "admin@123456", "new": "abcdef", "again": "abcdef"}, follow_redirects=False)
         self.assertEqual(ok.status_code, 303)
@@ -152,6 +154,16 @@ class Accounts(Base):
 
 
 class Formula(Base):
+    def test_explain_shows_the_working(self):
+        fl = [("V3", 2, 3)]                                                         # 6 spikes, 3 plants
+        e = lambda f, price=100000, extras=(): pricing.explain(f, style_price=price, style_name="Leo lũa", flowers=fl, extras=extras)
+        self.assertEqual(e("gia_kieu * so_canh"), ["Giá 1 cành Leo lũa: 100.000 đ", "100.000 đ × 6 cành = 600.000 đ"])
+        self.assertEqual(e("gia_kieu * so_canh", extras=(("U", "Uốn cành", 30000, None), ("N", "Nhuộm", None, 2))),
+                         ["Giá 1 cành Leo lũa: 100.000 đ × 2 (Nhuộm) = 200.000 đ", "200.000 đ × 6 cành = 1.200.000 đ",
+                          "+ Uốn cành: 30.000 đ × 6 cành = 180.000 đ"])                  # 1.380.000 = compute()
+        self.assertEqual(e("(gia_kieu + 5000) * so_canh - so_cay * 1000")[1], "(100.000 đ + 5.000) × 6 cành − 3 cây × 1.000 = 627.000 đ")
+        self.assertIn("chưa có giá 1 cành", e("gia_kieu * so_canh", price=None)[0])
+
     def test_compute(self):
         fl = [("V3", 2, 3)]                                                         # 3 plants, 6 spikes
         c = lambda f, style=150000: pricing.compute(f, style_price=style, flowers=fl)
@@ -187,7 +199,7 @@ class Formula(Base):
         for page in (f"/p/{pid}", "/", "/bang"):
             self.assertIn("900.000 đ", self.client.get(page).text, page)             # flower price: 150.000 * 6 spikes
         other, _ = db.create_arrangement(self.conn, [("V3", 1, 3)], "LL")       # style LL has no price: "—"
-        self.assertIn("<dt>Giá hoa tham khảo</dt><dd>—</dd>", self.client.get(f"/p/{other}").text)
+        self.assertIn('<p class="pvalue">—</p>', self.client.get(f"/p/{other}").text)
         from app import search
         self.assertNotIn("900.000", search.detail(self.conn, pid)["text"])         # not in the customer description
         csv = self.client.get("/xuat-csv").text

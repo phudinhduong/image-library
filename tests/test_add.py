@@ -196,7 +196,8 @@ class AddScreen(unittest.TestCase):
         self.conn.execute("UPDATE category SET price = 100000 WHERE kind = 'style' AND code = 'LL'")
         self.conn.commit()
         page = self.client.get(f"/p/{pid}").text           # 3 plants x 1 spike, pot 1.500.000
-        self.assertRegex(page, r"<dt>Giá hoa tham khảo</dt><dd>300.000 đ</dd>")      # only the flower price is shown
+        self.assertIn('<p class="pvalue">300.000 đ</p>', page)                       # only the flower price is shown
+        self.assertIn("× 3 cành = 300.000 đ", page)                                    # with how it was reached
         self.assertNotIn("Giá chậu", page)
         self.assertNotIn("1.800.000 đ", page)
         table = self.client.get("/bang").text
